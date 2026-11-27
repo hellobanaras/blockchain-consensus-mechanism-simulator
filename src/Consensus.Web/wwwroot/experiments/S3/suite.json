@@ -1,0 +1,174 @@
+{
+  "schemaVersion": "1.0",
+  "experimentSuite": {
+    "id": "S3-latency-stress",
+    "name": "Network Latency Stress Test",
+    "description": "Simulate LAN to high-WAN latency (50–1000 ms) with fixed 10-node FullMesh topology.",
+    "researchQuestions": [
+      "RQ1",
+      "RQ3"
+    ],
+    "hypotheses": [
+      "H1"
+    ],
+    "repetitions": 30,
+    "randomSeed": 200,
+    "warmupRounds": 5,
+    "baseSimulation": {
+      "nodeCount": 10,
+      "byzantineNodeCount": 0,
+      "durationSeconds": 600,
+      "networkTopology": "FullMesh",
+      "blockTimeMs": 5000,
+      "transactionsPerBlock": 10,
+      "enableDetailedLogging": true,
+      "autoStart": true,
+      "algorithmConfiguration": {
+        "seed": 200
+      }
+    },
+    "runs": [
+      {
+        "runId": "S3-PoW-lat50",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "networkLatencyMs": 50
+        }
+      },
+      {
+        "runId": "S3-PoW-lat200",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "networkLatencyMs": 200
+        }
+      },
+      {
+        "runId": "S3-PoW-lat500",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "networkLatencyMs": 500
+        }
+      },
+      {
+        "runId": "S3-PoW-lat1000",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "networkLatencyMs": 1000
+        }
+      },
+      {
+        "runId": "S3-PoS-lat50",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 50
+        }
+      },
+      {
+        "runId": "S3-PoS-lat200",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 200
+        }
+      },
+      {
+        "runId": "S3-PoS-lat500",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 500
+        }
+      },
+      {
+        "runId": "S3-PoS-lat1000",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 1000
+        }
+      },
+      {
+        "runId": "S3-DPoS-lat50",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 50
+        }
+      },
+      {
+        "runId": "S3-DPoS-lat200",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 200
+        }
+      },
+      {
+        "runId": "S3-DPoS-lat500",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 500
+        }
+      },
+      {
+        "runId": "S3-DPoS-lat1000",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "networkLatencyMs": 1000
+        }
+      },
+      {
+        "runId": "S3-PBFT-lat50",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "networkLatencyMs": 50
+        }
+      },
+      {
+        "runId": "S3-PBFT-lat200",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "networkLatencyMs": 200
+        }
+      },
+      {
+        "runId": "S3-PBFT-lat500",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "networkLatencyMs": 500
+        }
+      },
+      {
+        "runId": "S3-PBFT-lat1000",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "networkLatencyMs": 1000
+        }
+      },
+      {
+        "runId": "S3-PoET-lat50",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "networkLatencyMs": 50
+        }
+      },
+      {
+        "runId": "S3-PoET-lat200",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "networkLatencyMs": 200
+        }
+      },
+      {
+        "runId": "S3-PoET-lat500",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "networkLatencyMs": 500
+        }
+      },
+      {
+        "runId": "S3-PoET-lat1000",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "networkLatencyMs": 1000
+        }
+      }
+    ],
+    "notes": "All listed factor levels are explicit run entries. Other inputs use the shared baseline and protocol defaults."
+  }
+}

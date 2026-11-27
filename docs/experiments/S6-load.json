@@ -1,0 +1,150 @@
+{
+  "schemaVersion": "1.0",
+  "experimentSuite": {
+    "id": "S6-load",
+    "name": "Transaction Load Pressure Test",
+    "description": "Low (5), medium (50), and high (200) transactions per block at baseline network settings.",
+    "researchQuestions": [
+      "RQ1"
+    ],
+    "hypotheses": [],
+    "repetitions": 30,
+    "randomSeed": 500,
+    "warmupRounds": 5,
+    "baseSimulation": {
+      "nodeCount": 10,
+      "byzantineNodeCount": 0,
+      "durationSeconds": 600,
+      "networkTopology": "FullMesh",
+      "blockTimeMs": 5000,
+      "networkLatencyMs": 50,
+      "enableDetailedLogging": true,
+      "autoStart": true,
+      "algorithmConfiguration": {
+        "seed": 500
+      }
+    },
+    "loadLevels": [
+      {
+        "label": "low",
+        "transactionsPerBlock": 5
+      },
+      {
+        "label": "medium",
+        "transactionsPerBlock": 50
+      },
+      {
+        "label": "high",
+        "transactionsPerBlock": 200
+      }
+    ],
+    "runs": [
+      {
+        "runId": "S6-PoW-tx5",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "transactionsPerBlock": 5
+        }
+      },
+      {
+        "runId": "S6-PoW-tx50",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "transactionsPerBlock": 50
+        }
+      },
+      {
+        "runId": "S6-PoW-tx200",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "transactionsPerBlock": 200
+        }
+      },
+      {
+        "runId": "S6-PoS-tx5",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 5
+        }
+      },
+      {
+        "runId": "S6-PoS-tx50",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 50
+        }
+      },
+      {
+        "runId": "S6-PoS-tx200",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 200
+        }
+      },
+      {
+        "runId": "S6-DPoS-tx5",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 5
+        }
+      },
+      {
+        "runId": "S6-DPoS-tx50",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 50
+        }
+      },
+      {
+        "runId": "S6-DPoS-tx200",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "transactionsPerBlock": 200
+        }
+      },
+      {
+        "runId": "S6-PBFT-tx5",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "transactionsPerBlock": 5
+        }
+      },
+      {
+        "runId": "S6-PBFT-tx50",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "transactionsPerBlock": 50
+        }
+      },
+      {
+        "runId": "S6-PBFT-tx200",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "transactionsPerBlock": 200
+        }
+      },
+      {
+        "runId": "S6-PoET-tx5",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "transactionsPerBlock": 5
+        }
+      },
+      {
+        "runId": "S6-PoET-tx50",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "transactionsPerBlock": 50
+        }
+      },
+      {
+        "runId": "S6-PoET-tx200",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "transactionsPerBlock": 200
+        }
+      }
+    ],
+    "notes": "All listed factor levels are explicit run entries. Other inputs use the shared baseline and protocol defaults."
+  }
+}

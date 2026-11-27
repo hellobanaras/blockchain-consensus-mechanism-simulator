@@ -1,0 +1,34 @@
+@page "/labs/{Id}"
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Web.Services
+@inject LabCatalog Catalog
+
+<PageTitle>@(lab?.Title ?? "Lab") · Labs · Consensus Lab</PageTitle>
+
+<div class="lab-page">
+    <nav class="lp-crumbs" aria-label="Breadcrumb">
+        <a href="/labs">Labs</a><span aria-hidden="true">/</span><span>@(lab?.Title ?? Id)</span>
+    </nav>
+    @if (lab == null)
+    {
+        <MudAlert Severity="Severity.Warning">There is no lab called “@Id”. <a href="/labs">See all labs</a>.</MudAlert>
+    }
+    else
+    {
+        <LabRunner @key="lab.Id" Lab="lab" Next="next" />
+    }
+</div>
+
+@code {
+    [Parameter] public string Id { get; set; } = "";
+
+    private LabDefinition? lab;
+    private LabDefinition? next;
+
+    protected override void OnParametersSet()
+    {
+        lab = Catalog.Find(Id);
+        next = lab == null ? null : Catalog.All.SkipWhile(l => l.Id != lab.Id).Skip(1).FirstOrDefault();
+    }
+}

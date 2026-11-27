@@ -1,0 +1,37 @@
+@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Error · Consensus Lab</PageTitle>
+
+<MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Class="pa-8" Style="min-height: 70vh;">
+    <MudPaper Elevation="6" Class="pa-8 rounded-lg" Style="max-width: 640px; width: 100%;">
+        <MudStack AlignItems="AlignItems.Center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Style="font-size: 5rem;" />
+            <MudText Typo="Typo.h5" Class="font-weight-bold" Color="Color.Error">Something went wrong</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Default" Align="Align.Center">
+                An error occurred while processing your request. Please try again or return to the dashboard.
+            </MudText>
+
+            @if (ShowRequestId)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">
+                    <MudText Typo="Typo.body2">Request ID: <code>@RequestId</code></MudText>
+                </MudAlert>
+            }
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Home" Href="/" Class="mt-2">Return home</MudButton>
+        </MudStack>
+    </MudPaper>
+</MudStack>
+
+@code{
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

@@ -1,0 +1,81 @@
+@page "/labs"
+@using Consensus.Web.Services
+@inject LabCatalog Catalog
+@inject LabProgressStore Progress
+
+<PageTitle>Labs · Consensus Lab</PageTitle>
+
+<div class="labs-home">
+    <header class="lh-head">
+        <span class="lh-kicker">Hands-on</span>
+        <h1>Labs</h1>
+        <p>
+            Guided experiments on real runs of the engine. Predict what will happen, break something
+            on purpose, and watch the protocol respond, one paused moment at a time.
+        </p>
+    </header>
+
+    <ol class="lh-grid">
+        <li class="lh-card" style="--p: #5B6B7F">
+            <div class="lh-top">
+                <span class="lh-proto">Foundations</span>
+                <span class="lh-meta">Beginner · 6 min</span>
+                @if (progress.ContainsKey("hash-chain"))
+                {
+                    <span class="lh-done"><MudIcon Icon="@Icons.Material.Rounded.CheckCircle" Size="Size.Small" />Done</span>
+                }
+            </div>
+            <h2><a class="lh-link" href="/labs/hash-chain">Build a hash chain</a></h2>
+            <p>Mine three blocks by hand, then tamper with one and watch every link after it break.</p>
+            <ul class="lh-objectives">
+                <li>See why a hash is a fingerprint of the data</li>
+                <li>Feel how much work a difficulty target demands</li>
+            </ul>
+            <span class="lh-cta" aria-hidden="true">@(progress.ContainsKey("hash-chain") ? "Do it again" : "Start") →</span>
+        </li>
+        @foreach (var lab in Catalog.All)
+        {
+            var record = progress.GetValueOrDefault(lab.Id);
+            <li class="lh-card" style="--p: @Accent(lab.Protocol)">
+                <div class="lh-top">
+                    <span class="lh-proto">@lab.Protocol</span>
+                    <span class="lh-meta">@lab.Level · @lab.Minutes min</span>
+                    @if (record != null)
+                    {
+                        <span class="lh-done"><MudIcon Icon="@Icons.Material.Rounded.CheckCircle" Size="Size.Small" />@record.Score/@record.Of</span>
+                    }
+                </div>
+                <h2><a class="lh-link" href="@($"/labs/{lab.Id}")">@lab.Title</a></h2>
+                <p>@lab.Summary</p>
+                <ul class="lh-objectives">
+                    @foreach (var objective in lab.Objectives)
+                    {
+                        <li>@objective</li>
+                    }
+                </ul>
+                <span class="lh-cta" aria-hidden="true">@(record != null ? "Do it again" : "Start") →</span>
+            </li>
+        }
+    </ol>
+</div>
+
+@code {
+    private Dictionary<string, LabProgress> progress = [];
+
+    private static string Accent(string protocol) => protocol switch
+    {
+        "PoW" => "#C98A04",
+        "PoS" => "#7556D8",
+        "DPoS" => "#C93D7E",
+        "PBFT" => "#2D74DA",
+        "PoET" => "#138F87",
+        _ => "#5B6B7F"
+    };
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        progress = await Progress.LoadAsync();
+        if (progress.Count > 0) StateHasChanged();
+    }
+}

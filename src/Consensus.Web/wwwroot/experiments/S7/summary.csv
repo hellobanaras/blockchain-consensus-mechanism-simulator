@@ -1,0 +1,4 @@
+suiteId,runId,protocol,repetitions,seedMean,successRateMean,throughputTpsMean,finalityLagP95Mean,messagesPerBlockMean,commitLatencyP95Mean,orphanRateMean,consensusRoundCadenceMsMean,declaredFlParticipantsMean
+S7-federated-learning,S7-DPoS-FL,DelegatedProofOfStake,15,607,1,2.0087,29997,11,137.5267,0,5000,10
+S7-federated-learning,S7-PBFT-FL,PracticalByzantineFaultTolerance,15,607,1,1.9989,158.62,180,158.62,0,5000,10
+S7-federated-learning,S7-PoS-FL,ProofOfStake,15,607,1,2.0004,39848,18,127.8867,0,5000,10

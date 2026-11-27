@@ -1,0 +1,84 @@
+@page "/nodes"
+@using Consensus.Core.Entities
+@using Consensus.Web.Services
+@inject IConsensusApiClient ApiClient
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+
+<PageTitle>Nodes · Consensus Lab</PageTitle>
+<MudStack Spacing="4">
+    <MudText Typo="Typo.h4">Simulation nodes</MudText>
+    <MudText>Inspect the stored node configuration for a simulation. The simulation owns its nodes; use its live theatre to observe faults, recovery, elections and votes.</MudText>
+    <MudStack Row="true" Spacing="2" Wrap="Wrap.Wrap">
+        <MudButton Href="/simulations" Variant="Variant.Filled" Color="Color.Primary">Create a simulation</MudButton>
+        <MudButton OnClick="LoadRuns" Disabled="loading" Variant="Variant.Outlined">Refresh recorded runs</MudButton>
+    </MudStack>
+    @if (loading)
+    {
+        <MudProgressLinear Indeterminate="true" aria-label="Loading recorded nodes" />
+    }
+    @if (runs.Count > 0)
+    {
+        <label for="nodes-run">Simulation</label>
+        <select id="nodes-run" class="form-select" value="@selectedId" @onchange="SelectRun" disabled="@loading">
+            @foreach (var run in runs)
+            {
+                <option value="@run.Id">@run.Name — @run.ConsensusAlgorithm</option>
+            }
+        </select>
+    }
+    @if (selected is not null)
+    {
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.h6">@selected.Name</MudText>
+            <MudText>@selected.Nodes.Count stored nodes · @selected.ConsensusAlgorithm</MudText>
+            <MudText Typo="Typo.body2" Class="my-2">Values below are the saved node configuration, not live network health. A fault or policy can change runtime behavior; the theatre shows the event history.</MudText>
+            <MudStack Row="true" Wrap="Wrap.Wrap" Spacing="2">
+                <MudButton Href="@($"/simulation/{selected.Id}")" Variant="Variant.Filled" Color="Color.Primary">Open simulation controls</MudButton>
+                <MudButton Href="@($"/watch/{selected.Id}")" Variant="Variant.Outlined">Watch live / replay</MudButton>
+            </MudStack>
+        </MudPaper>
+        <MudTable Items="selected.Nodes.OrderBy(n => n.Name).ToList()" Breakpoint="Breakpoint.Sm" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Name</MudTh><MudTh>Configured behavior</MudTh><MudTh>Stake</MudTh><MudTh>Compute weight</MudTh><MudTh>Latency (ms)</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Name">@context.Name</MudTd>
+                <MudTd DataLabel="Configured behavior">@(context.IsByzantine ? "Byzantine" : "Honest")</MudTd>
+                <MudTd DataLabel="Stake">@context.StakeAmount.ToString("0.##")</MudTd>
+                <MudTd DataLabel="Compute weight">@context.ComputationalPower</MudTd>
+                <MudTd DataLabel="Latency (ms)">@context.NetworkLatency</MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+    else if (!loading)
+    {
+        <MudAlert Severity="Severity.Info">No recorded nodes are available. Create a simulation above to generate a network.</MudAlert>
+    }
+</MudStack>
+
+@code {
+    private List<SimulationRun> runs = new();
+    private SimulationRun? selected;
+    private Guid selectedId;
+    private bool loading;
+
+    protected override Task OnInitializedAsync() => LoadRuns();
+    private async Task LoadRuns()
+    {
+        loading = true;
+        try
+        {
+            runs = (await ApiClient.GetSimulationsAsync()).OrderByDescending(r => r.CreatedAt).ToList();
+            if (!runs.Any(r => r.Id == selectedId)) selectedId = runs.FirstOrDefault()?.Id ?? Guid.Empty;
+            selected = selectedId == Guid.Empty ? null : await ApiClient.GetSimulationAsync(selectedId);
+        }
+        finally { loading = false; }
+    }
+    private async Task SelectRun(ChangeEventArgs e)
+    {
+        if (!Guid.TryParse(e.Value?.ToString(), out var id)) return;
+        loading = true;
+        try { selectedId = id; selected = await ApiClient.GetSimulationAsync(id); }
+        finally { loading = false; }
+    }
+}

@@ -1,0 +1,113 @@
+{
+  "id": "pos-slashing",
+  "order": 4,
+  "title": "Slashing and finality",
+  "protocol": "PoS",
+  "level": "Intermediate",
+  "minutes": 9,
+  "summary": "Catch a validator signing two blocks for one slot, watch it lose stake, then take a third of the stake offline and watch finality stall while blocks keep coming.",
+  "learn": "/learn/pos",
+  "objectives": [
+    "Explain stake-weighted proposer selection",
+    "Describe equivocation and why it can be punished",
+    "Explain Casper FFG justification and why it needs two thirds of the stake"
+  ],
+  "run": {
+    "algorithm": "PoS", "nodes": 8, "byzantine": 1, "seed": 14, "rounds": 80,
+    "config": { "byzantineBehavior": "equivocate", "byzantineNodes": [1] }
+  },
+  "steps": [
+    {
+      "id": "lottery",
+      "type": "narrate",
+      "title": "The stake lottery",
+      "body": "Eight validators have locked up stake. Every slot one of them is drawn to propose a block, with odds proportional to stake: see the Stake wheel on the right.",
+      "playUntil": { "kind": "LeaderElected" },
+      "explain": "{node} was drawn for slot {d.slot}. No puzzle and no energy: just a verifiable draw weighted by stake."
+    },
+    {
+      "id": "p-cheat",
+      "type": "predict",
+      "title": "Predict: a cheating validator",
+      "body": "Node 2 is about to sign two different blocks for the same slot. What should happen to it?",
+      "options": [
+        "Nothing: one of the two blocks simply wins",
+        "It is caught and loses part of its stake",
+        "Its blocks are delayed by one slot"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "equiv",
+      "type": "checkpoint",
+      "title": "Two blocks, one slot",
+      "watch": { "kind": "Equivocation" },
+      "explain": "{node} signed two blocks for slot {d.slot}. Both carry its signature, so anyone who sees both holds proof."
+    },
+    {
+      "id": "slash",
+      "type": "checkpoint",
+      "title": "Slashed",
+      "watch": { "kind": "Slash" },
+      "explain": "{node} just lost {d.burned} stake, reported by an honest validator. In Proof of Stake, cheating costs real money.",
+      "reveal": "p-cheat"
+    },
+    {
+      "id": "justify",
+      "type": "checkpoint",
+      "title": "Justified",
+      "body": "Every 4 slots make an epoch, and validators vote on epochs too.",
+      "watch": { "kind": "Checkpoint", "data": { "justified": true } },
+      "explain": "Epoch {d.epoch} is justified: validators holding {d.participation:%} of the stake voted for it, and two thirds was needed."
+    },
+    {
+      "id": "final",
+      "type": "checkpoint",
+      "title": "Final",
+      "watch": { "kind": "Finalized" },
+      "explain": "Block #{d.h} is final ({d.rule}). Reverting it would take a third of all stake breaking the rules, and getting slashed for it."
+    },
+    {
+      "id": "p-offline",
+      "type": "predict",
+      "title": "Predict: half the stake goes dark",
+      "body": "Next, the three largest honest validators go offline, about half of all stake. What happens?",
+      "options": [
+        "Nothing changes: the others carry on as before",
+        "Blocks keep coming, but no epoch can be justified",
+        "The chain stops completely"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "offline",
+      "type": "act",
+      "title": "Take stake offline",
+      "body": "Nodes 5, 6 and 8 go offline for 20 simulated seconds.",
+      "button": "Take three validators offline",
+      "fault": { "type": "Crash", "nodes": [4, 5, 7], "durationSeconds": 20 }
+    },
+    {
+      "id": "stall",
+      "type": "checkpoint",
+      "title": "Finality stalls",
+      "body": "Watch the end of the epoch.",
+      "watch": { "kind": "Checkpoint", "data": { "justified": false } },
+      "explain": "Epoch {d.epoch} could not be justified: only {d.participation:%} of the stake took part. The chain stays live, but nothing new becomes final until enough stake returns.",
+      "reveal": "p-offline"
+    },
+    {
+      "id": "q-slash",
+      "type": "quiz",
+      "title": "Why slashing works",
+      "body": "Why does slashing make Proof of Stake secure?",
+      "options": [
+        "It makes cheating cost more than it could ever gain",
+        "It speeds up block production",
+        "It removes the need for signatures"
+      ],
+      "answer": 0,
+      "explain": "Stake is collateral. Provable misbehaviour such as double-signing destroys part of it, so an attack has a direct, large price."
+    }
+  ]
+}

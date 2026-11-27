@@ -1,0 +1,6 @@
+suiteId,runId,protocol,repetitions,seedMean,successRateMean,throughputTpsMean,finalityLagP95Mean,messagesPerBlockMean,commitLatencyP95Mean,orphanRateMean,consensusRoundCadenceMsMean,declaredFlParticipantsMean
+S1-baseline,S1-DPoS,DelegatedProofOfStake,30,56.5,1,1.9974,30063.6667,11,138.0567,0,,
+S1-baseline,S1-PBFT,PracticalByzantineFaultTolerance,30,56.5,1,1.9907,158.8633,180,158.8633,0,,
+S1-baseline,S1-PoET,ProofOfElapsedTime,30,56.5,1,2.0182,14129.91,9.0827,74.0467,0.009,,
+S1-baseline,S1-PoS,ProofOfStake,30,56.5,1,1.9958,39848,18,127.5633,0,,
+S1-baseline,S1-PoW,ProofOfWork,30,56.5,1,1.82,27099.4067,9.0703,73.8067,0.0079,,

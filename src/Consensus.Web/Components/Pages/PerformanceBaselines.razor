@@ -1,0 +1,148 @@
+@page "/performance-baselines"
+@using Consensus.Core.Analytics
+@using System.Globalization
+@using System.Text.Json
+@inject IWebHostEnvironment Env
+
+<PageTitle>Reproducible benchmark evidence · Consensus Lab</PageTitle>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+    <MudText Typo="Typo.h4" GutterBottom="true">Reproducible benchmark evidence</MudText>
+    <MudText Typo="Typo.body1" Class="mb-4">Inspect results produced by the same Core simulation engine used in the classroom. These saved experiments are a reproducible snapshot; refreshing a page does not generate new measurements.</MudText>
+    <MudStack Row="true" AlignItems="AlignItems.Center" Class="mb-4 flex-wrap" Spacing="3">
+        <div class="evidence-suite-choice">
+        <MudSelect T="string" Label="Experiment suite" Value="@suite" ValueChanged="ChangeSuite" Style="width:100%;min-width:0">
+            <MudSelectItem Value='@("S1")'>S1 · Healthy network baseline</MudSelectItem>
+            <MudSelectItem Value='@("S2")'>S2 · Node scaling</MudSelectItem>
+            <MudSelectItem Value='@("S3")'>S3 · Network latency</MudSelectItem>
+            <MudSelectItem Value='@("S4")'>S4 · Faulty participants</MudSelectItem>
+            <MudSelectItem Value='@("S5")'>S5 · Partition and recovery</MudSelectItem>
+            <MudSelectItem Value='@("S6")'>S6 · Transaction load</MudSelectItem>
+            <MudSelectItem Value='@("S7")'>S7 · Consensus cadence proxy</MudSelectItem>
+        </MudSelect>
+        </div>
+        <div class="evidence-sort-choice">
+        <MudSelect T="string" Label="Order observations" @bind-Value="order" Style="width:100%;min-width:0">
+            <MudSelectItem Value='@("protocol")'>Protocol and configuration</MudSelectItem>
+            <MudSelectItem Value='@("throughput")'>Throughput, highest first</MudSelectItem>
+            <MudSelectItem Value='@("finality")'>Observed finality lag, lowest first</MudSelectItem>
+        </MudSelect>
+        </div>
+        <MudButton Variant="Variant.Outlined" OnClick="Load">Reload saved evidence</MudButton>
+    </MudStack>
+    <MudStack Row="true" Class="mb-4 flex-wrap" Spacing="3">
+        <MudLink Href="/experiments/analysis/paired-contrasts.csv">Paired scaling, delay and load contrasts</MudLink>
+        <MudLink Href="/experiments/analysis/proposer-fairness.csv">Proposer fairness by population</MudLink>
+        <MudLink Href="/experiments/analysis/partition-recovery.csv">Partition recovery intervals</MudLink>
+    </MudStack>
+    @if (error != null) { <MudAlert Severity="Severity.Warning">@error</MudAlert> }
+    else
+    {
+        <MudAlert Severity="Severity.Info" Class="mb-4">
+            @description This is modeled virtual-time performance, not measured mainnet or hardware performance.
+            Successful rounds are a liveness observation, not a security score. Energy efficiency and historical percentage trends have not been measured.
+        </MudAlert>
+        @if (suite == "S7")
+        {
+            <MudAlert Severity="Severity.Warning" Class="mb-4">This experiment measures consensus cadence and a declared participant count only. A separate loopback FedAvg experiment measures training, update transfer, aggregation and a consensus settlement barrier. <a href="/experiments/FL/workload.csv">Download its round measurements</a>.</MudAlert>
+        }
+        <MudText Typo="Typo.body2" Class="mb-3">@runCount seed runs · @rows.Count configurations · engine @engineVersion · generated @generatedAt</MudText>
+        @if (suite is "S2" or "S3" or "S5" or "S6")
+        {
+            <img src="@($"/experiments/{suite}/comparison.png")" alt="@description" style="display:block;width:100%;max-width:840px;height:auto;margin:1rem 0" />
+        }
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead><tr><th>Configuration</th><th>Protocol</th><th>Seed runs</th><th>Success fraction</th><th>Canonical throughput (tx/s)</th><th>Finality / settlement p95 (ms)</th><th>Round start to settlement p95 (ms)</th><th>Protocol-specific commit p95 (ms)</th>@if (suite == "S5") { <th>Heal to successful round end (ms)</th> }<th>Messages per block</th><th>Orphan fraction</th>@if (suite == "S7") { <th>Consensus cadence proxy (ms)</th> }</tr></thead>
+            <tbody>
+            @foreach (var row in OrderedRows)
+            {
+                <tr>
+                    <th scope="row">@Get(row, "runId")</th><td>@ShortName(Get(row, "protocol"))</td><td>@Get(row, "repetitions")</td>
+                    <td>@Number(row, "successRateMean", true)</td><td>@Number(row, "throughputTpsMean")</td>
+                    <td>@Number(row, "finalityLagP95Mean")</td><td>@Stat(row, "roundStartToSettlementP95Ms")</td><td>@Number(row, "commitLatencyP95Mean")</td>
+                    @if (suite == "S5") { <td>@Stat(row, "healToFirstSuccessfulRoundEndMs")</td> }
+                    <td>@Number(row, "messagesPerBlockMean")</td><td>@Number(row, "orphanRateMean", true)</td>
+                    @if (suite == "S7") { <td>@Number(row, "consensusRoundCadenceMsMean")</td> }
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+        <MudText Typo="Typo.body2" Class="mt-3 mb-5">
+            Table entries are means across seed runs; a mean of per-run p95 values is not a pooled percentile. Finality/settlement is protocol-specific.
+            Unavailable means no observed measurement, including no finalized block during a halted run. Initial warmup rounds are included; there is no steady-state claim.
+            Confidence intervals, exact configurations and trace hashes are in the downloadable evidence below.
+        </MudText>
+        <MudText Typo="Typo.h6" Class="mb-2">Download the actual evidence</MudText>
+        <MudStack Row="true" Class="flex-wrap" Spacing="2">
+            @foreach (var artifact in artifacts)
+            {
+                <MudButton Variant="Variant.Outlined" Href="@($"/experiments/{suite}/{artifact.File}")" Target="_blank">@artifact.Label</MudButton>
+            }
+        </MudStack>
+        <MudText Typo="Typo.caption" Class="mt-3">Each link opens an existing dataset or metadata file. Use your browser's Save action if the file opens inline.</MudText>
+        <MudDivider Class="my-5" />
+        <MudStack Row="true" Class="flex-wrap" Spacing="2">
+            <MudButton Href="/compare" Variant="Variant.Filled" Color="Color.Primary">Run a controlled comparison</MudButton>
+            <MudButton Href="/specialized-analytics" Variant="Variant.Outlined">Inspect a saved or live simulation</MudButton>
+            <MudButton Href="/suitability" Variant="Variant.Outlined">Explore transparent ranking weights</MudButton>
+        </MudStack>
+    }
+</MudContainer>
+
+@code {
+    string suite = "S1", order = "protocol", description = "", engineVersion = "unrecorded", generatedAt = "unrecorded";
+    int runCount;
+    string? error;
+    IReadOnlyList<Dictionary<string, string>> rows = [];
+    readonly (string File, string Label)[] artifacts =
+    [ ("summary.csv", "Summary CSV"), ("runs.csv", "Per-seed CSV"), ("runs.json", "Metrics and effective configurations (JSON)"),
+      ("statistics.csv", "Seed-level statistical intervals"), ("suite.json", "Exact experiment input"), ("manifest.json", "Provenance and limitations"), ("environment.json", "Execution environment") ];
+    IEnumerable<Dictionary<string, string>> OrderedRows => order switch
+    {
+        "throughput" => rows.OrderByDescending(r => Value(r, "throughputTpsMean")),
+        "finality" => rows.OrderBy(r => Value(r, "finalityLagP95Mean") ?? double.PositiveInfinity),
+        _ => rows.OrderBy(r => Get(r, "protocol"), StringComparer.Ordinal).ThenBy(r => Get(r, "runId"), StringComparer.Ordinal)
+    };
+    [SupplyParameterFromQuery(Name = "suite")] public string? SelectedSuite { get; set; }
+    static bool Known(string? value) => value is "S1" or "S2" or "S3" or "S4" or "S5" or "S6" or "S7";
+    protected override void OnParametersSet() { suite = Known(SelectedSuite) ? SelectedSuite! : "S1"; Load(); }
+    Dictionary<(string, string), string> means = new();
+    string Stat(Dictionary<string, string> row, string metric) => means.GetValueOrDefault((row["runId"], metric), "Unavailable");
+    void ChangeSuite(string value) { if (Known(value)) { suite = value; Load(); } }
+    void Load()
+    {
+        error = null;
+        try
+        {
+            var directory = Path.Combine(Env.WebRootPath, "experiments", suite);
+            rows = ProtocolSuitability.ParseSummaryCsv(File.ReadAllText(Path.Combine(directory, "summary.csv")));
+            means = ProtocolSuitability.ParseSummaryCsv(File.ReadAllText(Path.Combine(directory, "statistics.csv")))
+                .ToDictionary(r => (r["runId"], r["metric"]), r => Number(r, "mean"));
+            using var manifest = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "manifest.json")));
+            runCount = manifest.RootElement.GetProperty("runCount").GetInt32();
+            engineVersion = manifest.RootElement.GetProperty("engineVersion").GetString() ?? "unrecorded";
+            using var environment = JsonDocument.Parse(File.ReadAllText(Path.Combine(directory, "environment.json")));
+            generatedAt = environment.RootElement.GetProperty("utc").GetString() ?? "unrecorded";
+            description = suite switch
+            {
+                "S1" => "Five protocols, 30 seeds per configuration, with matched healthy-network input settings.",
+                "S2" => "Five protocols at 5, 10, 25 and 50 nodes. Link latency is fixed at 50 ms.",
+                "S3" => "Five protocols at 50, 200, 500 and 1,000 ms nominal link latency with ten nodes.",
+                "S4" => "Five protocols with zero through three faulty nodes, plus a four-silent-replica PBFT boundary case.",
+                "S5" => "A four-node group separates from six peers at the first round boundary after 120 seconds. Healing follows after at least 60 more virtual seconds.",
+                "S6" => "Five protocols with targets of 5, 50 and 200 transactions per block.",
+                _ => "PoS, DPoS and PBFT are compared across 15 seeds each under an FL-labeled configuration."
+            };
+            if (rows.Count == 0) error = "No benchmark rows are present. Regenerate the suite before using this page as evidence.";
+        }
+        catch (Exception ex) when (ex is IOException or JsonException or FormatException or KeyNotFoundException or Microsoft.VisualBasic.FileIO.MalformedLineException)
+        {
+            rows = []; error = "The benchmark evidence is missing or invalid. Run scripts/run-experiments.sh and reload the saved evidence.";
+        }
+    }
+    static string Get(Dictionary<string, string> row, string key) => row.GetValueOrDefault(key, "Unavailable");
+    static double? Value(Dictionary<string, string> row, string key) => row.TryGetValue(key, out var value)
+        && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
+    static string Number(Dictionary<string, string> row, string key, bool percent = false) => Value(row, key) is { } n
+        ? n.ToString(percent ? "P1" : "0.###", CultureInfo.InvariantCulture) : "Unavailable";
+    static string ShortName(string name) => name switch { "ProofOfWork" => "PoW", "ProofOfStake" => "PoS", "DelegatedProofOfStake" => "DPoS", "PracticalByzantineFaultTolerance" => "PBFT", "ProofOfElapsedTime" => "PoET", _ => name };
+}

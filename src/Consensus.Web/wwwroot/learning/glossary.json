@@ -1,0 +1,681 @@
+{
+  "terms": [
+    {
+      "id": "blockchain",
+      "term": "Blockchain",
+      "topic": "Foundations",
+      "short": "A ledger kept as a chain of blocks, where each block holds the hash of the block before it.",
+      "long": "Because every block commits to its parent's hash, changing an old block changes every hash after it. Every node can see the mismatch at once, which is what makes the history tamper-evident.",
+      "match": ["blockchain"],
+      "see": ["block", "hash", "prev-hash"],
+      "lab": "hash-chain"
+    },
+    {
+      "id": "block",
+      "term": "Block",
+      "topic": "Foundations",
+      "short": "A batch of transactions plus a header: its height, the previous block's hash, and protocol data such as a nonce or a signature.",
+      "see": ["blockchain", "height", "transaction"],
+      "lab": "hash-chain"
+    },
+    {
+      "id": "hash",
+      "term": "Hash",
+      "topic": "Foundations",
+      "short": "A fixed-length fingerprint of data. The same input always gives the same hash; change one character and the hash changes beyond recognition.",
+      "long": "Hash functions are one-way: you cannot work back from a hash to its input, or steer an input towards a hash you want. The only way to find a hash with a special property, such as leading zeros, is to keep trying inputs.",
+      "match": ["hash"],
+      "see": ["sha-256", "nonce"],
+      "lab": "hash-chain"
+    },
+    {
+      "id": "sha-256",
+      "term": "SHA-256",
+      "topic": "Foundations",
+      "short": "The hash function Bitcoin uses, and the one in the hash-chain lab: a 256-bit output written as 64 hexadecimal digits.",
+      "match": ["SHA-256"],
+      "see": ["hash"],
+      "lab": "hash-chain"
+    },
+    {
+      "id": "prev-hash",
+      "term": "Previous hash (Prev)",
+      "topic": "Foundations",
+      "short": "The header field that holds the hash of the block before. It is the link that turns separate blocks into a chain.",
+      "match": ["previous hash", "Prev field"],
+      "see": ["blockchain", "genesis"],
+      "lab": "hash-chain"
+    },
+    {
+      "id": "genesis",
+      "term": "Genesis block",
+      "topic": "Foundations",
+      "short": "The first block of a chain, at height 0. It has no parent, so its Prev field is all zeros.",
+      "match": ["genesis block", "genesis"],
+      "see": ["height", "prev-hash"]
+    },
+    {
+      "id": "height",
+      "term": "Height",
+      "topic": "Foundations",
+      "short": "A block's position in the chain: the genesis block is at height 0 and each child is one higher.",
+      "match": ["height"],
+      "see": ["tip", "fork"]
+    },
+    {
+      "id": "tip",
+      "term": "Tip (head)",
+      "topic": "Foundations",
+      "short": "The newest block on the branch a node currently follows. New blocks are built on top of it.",
+      "match": ["tip", "head of the chain"],
+      "see": ["height", "longest-chain"]
+    },
+    {
+      "id": "transaction",
+      "term": "Transaction",
+      "topic": "Foundations",
+      "short": "A signed instruction recorded on the chain, such as \"Alice pays Bob 5\". Blocks carry batches of them.",
+      "match": ["transaction"],
+      "see": ["mempool", "block"]
+    },
+    {
+      "id": "mempool",
+      "term": "Mempool",
+      "topic": "Foundations",
+      "short": "The pool of valid transactions waiting to go into a block. Transactions from orphaned blocks return here.",
+      "match": ["mempool"],
+      "see": ["transaction", "orphan"]
+    },
+    {
+      "id": "node",
+      "term": "Node",
+      "topic": "Foundations",
+      "short": "A computer taking part in the network. It keeps a copy of the chain, checks every block and relays messages to its peers.",
+      "see": ["validator", "consensus"]
+    },
+    {
+      "id": "consensus",
+      "term": "Consensus",
+      "topic": "Foundations",
+      "short": "How nodes that do not trust each other agree on one order of blocks, even when some of them crash or lie.",
+      "long": "Every consensus protocol answers the same two questions: who may add the next block, and when is a block safe to rely on. The five protocols in this simulator answer them with work, stake, votes, rounds of messages or trusted timers.",
+      "match": ["consensus"],
+      "see": ["safety", "liveness", "finality"]
+    },
+    {
+      "id": "latency",
+      "term": "Latency",
+      "topic": "Network",
+      "short": "How long a message takes to travel between two nodes. Higher latency means news of a block spreads more slowly.",
+      "match": ["latency"],
+      "see": ["propagation", "fork"],
+      "lab": "pow-forks"
+    },
+    {
+      "id": "propagation",
+      "term": "Propagation",
+      "topic": "Network",
+      "short": "How a block or message spreads through the network, hop by hop, until every node has it.",
+      "long": "While a block is still spreading, nodes that have not heard of it keep working on the old tip. When propagation is slow compared with the time between blocks, forks become common.",
+      "match": ["propagation delay", "propagation", "spreads"],
+      "see": ["latency", "fork"],
+      "lab": "pow-forks"
+    },
+    {
+      "id": "partition",
+      "term": "Network partition",
+      "topic": "Network",
+      "short": "A split in the network: nodes in one group cannot reach nodes in the other until the partition heals.",
+      "match": ["network partition", "partition"],
+      "see": ["safety", "liveness"]
+    },
+    {
+      "id": "crash-fault",
+      "term": "Crash fault",
+      "topic": "Network",
+      "short": "A node that simply stops. It sends nothing, but it never sends anything wrong.",
+      "match": ["crash fault", "crashed"],
+      "see": ["byzantine"],
+      "lab": "pbft-view-change"
+    },
+    {
+      "id": "byzantine",
+      "term": "Byzantine fault",
+      "topic": "Network",
+      "short": "A node that behaves arbitrarily, for example lying or telling different peers different things. The hardest kind of fault to tolerate.",
+      "long": "The name comes from the Byzantine generals problem: loyal generals must agree on a plan even though some generals, and some messengers, are traitors.",
+      "match": ["Byzantine"],
+      "see": ["crash-fault", "bft-bound", "equivocation"],
+      "lab": "pbft-view-change"
+    },
+    {
+      "id": "safety",
+      "term": "Safety",
+      "topic": "Finality and forks",
+      "short": "Nothing bad ever happens: honest nodes never finalise two conflicting blocks.",
+      "match": ["safety"],
+      "see": ["liveness", "finality"]
+    },
+    {
+      "id": "liveness",
+      "term": "Liveness",
+      "topic": "Finality and forks",
+      "short": "Something good eventually happens: the chain keeps adding blocks, even if slowly.",
+      "long": "Protocols trade the two off under faults. During a partition PBFT stops (keeping safety), while PoW keeps producing blocks on both sides (keeping liveness) and resolves the conflict later.",
+      "match": ["liveness"],
+      "see": ["safety", "view-change"]
+    },
+    {
+      "id": "finality",
+      "term": "Finality",
+      "topic": "Finality and forks",
+      "short": "The point after which a block can no longer change.",
+      "long": "PoW and PoET give probabilistic finality: each block on top makes a reversal less likely, but never impossible. PBFT and PoS checkpoints give deterministic finality: a final block cannot be reverted unless more nodes misbehave than the protocol tolerates.",
+      "match": ["finality", "finalised", "finalized"],
+      "see": ["confirmation", "safety", "checkpoint"]
+    },
+    {
+      "id": "confirmation",
+      "term": "Confirmation",
+      "topic": "Finality and forks",
+      "short": "Each block built on top of a block counts as one confirmation of it. Here a PoW block counts as settled after 3.",
+      "match": ["confirmation", "settled"],
+      "see": ["finality", "reorg"],
+      "lab": "pow-forks"
+    },
+    {
+      "id": "fork",
+      "term": "Fork",
+      "topic": "Finality and forks",
+      "short": "Two valid blocks on the same parent, so the chain briefly has competing branches.",
+      "long": "Forks happen even when everyone is honest: two miners can find blocks before hearing about each other's. They resolve when one branch grows longer and every node switches to it.",
+      "match": ["fork"],
+      "see": ["orphan", "reorg", "longest-chain"],
+      "lab": "pow-forks"
+    },
+    {
+      "id": "orphan",
+      "term": "Orphan block",
+      "topic": "Finality and forks",
+      "short": "A valid block left off the main chain after a competing branch won. The work behind it earns nothing.",
+      "match": ["orphaned", "orphan"],
+      "see": ["fork", "mempool"],
+      "lab": "pow-forks"
+    },
+    {
+      "id": "reorg",
+      "term": "Reorganisation (reorg)",
+      "topic": "Finality and forks",
+      "short": "Switching to a longer branch, which replaces blocks a node had already accepted.",
+      "match": ["reorganisation", "reorganization", "reorg"],
+      "see": ["fork", "longest-chain", "double-spend"],
+      "lab": "pow-51"
+    },
+    {
+      "id": "longest-chain",
+      "term": "Longest-chain rule",
+      "topic": "Finality and forks",
+      "short": "Nakamoto consensus: follow the branch with the most accumulated work, which here is the longest one.",
+      "match": ["longest chain", "Nakamoto consensus"],
+      "see": ["fork", "reorg"],
+      "lab": "pow-forks",
+      "learn": "pow"
+    },
+    {
+      "id": "double-spend",
+      "term": "Double spend",
+      "topic": "Finality and forks",
+      "short": "Paying with the same coins twice: get a payment accepted, then rewrite the chain so that it never happened.",
+      "match": ["double spend", "double-spend"],
+      "see": ["attack-51", "reorg"],
+      "lab": "pow-51"
+    },
+    {
+      "id": "pow",
+      "term": "Proof of Work (PoW)",
+      "topic": "Proof of Work",
+      "short": "Consensus by computation: miners race to find a block whose hash meets a target, and the winner adds the next block.",
+      "see": ["mining", "difficulty", "longest-chain"],
+      "lab": "pow-forks",
+      "learn": "pow"
+    },
+    {
+      "id": "nonce",
+      "term": "Nonce",
+      "topic": "Proof of Work",
+      "short": "A counter inside a block that a miner changes again and again until the block's hash meets the difficulty target.",
+      "match": ["nonce"],
+      "see": ["mining", "difficulty"],
+      "lab": "hash-chain",
+      "learn": "pow"
+    },
+    {
+      "id": "mining",
+      "term": "Mining",
+      "topic": "Proof of Work",
+      "short": "Trying nonce after nonce until a block's hash meets the difficulty target. A miner is a node that does this.",
+      "match": ["mining", "miner"],
+      "see": ["nonce", "hash-power"],
+      "lab": "hash-chain",
+      "learn": "pow"
+    },
+    {
+      "id": "difficulty",
+      "term": "Difficulty (target)",
+      "topic": "Proof of Work",
+      "short": "How hard the puzzle is. Here: how many leading zeros a valid hash needs. Each extra hex zero means 16 times more work.",
+      "long": "Bitcoin retunes its target every 2,016 blocks so that, however much hash power joins or leaves, blocks keep arriving about every ten minutes.",
+      "match": ["difficulty", "target"],
+      "in": ["PoW"],
+      "see": ["nonce", "hash-power"],
+      "lab": "hash-chain",
+      "learn": "pow"
+    },
+    {
+      "id": "hash-power",
+      "term": "Hash power",
+      "topic": "Proof of Work",
+      "short": "How many hashes per second a miner computes. Its share of the network's total is its chance of finding the next block.",
+      "match": ["hash power", "hash rate", "hashrate"],
+      "see": ["mining", "attack-51"],
+      "lab": "pow-51"
+    },
+    {
+      "id": "block-reward",
+      "term": "Block reward",
+      "topic": "Proof of Work",
+      "short": "New coins plus fees paid to whoever produces a block: the incentive to spend work or stake honestly.",
+      "match": ["block reward", "reward"],
+      "see": ["mining", "stake"]
+    },
+    {
+      "id": "attack-51",
+      "term": "51% attack",
+      "topic": "Proof of Work",
+      "short": "An attacker with most of the hash power out-mines everyone else and can rewrite recent history.",
+      "match": ["51% attack"],
+      "see": ["private-chain", "double-spend"],
+      "lab": "pow-51",
+      "learn": "pow"
+    },
+    {
+      "id": "private-chain",
+      "term": "Private chain (withholding)",
+      "topic": "Proof of Work",
+      "short": "An attacker mines blocks in secret, then releases them all at once to overtake the public chain.",
+      "match": ["private chain", "hidden blocks", "withholds"],
+      "see": ["attack-51", "reorg"],
+      "lab": "pow-51"
+    },
+    {
+      "id": "pos",
+      "term": "Proof of Stake (PoS)",
+      "topic": "Proof of Stake",
+      "short": "Consensus by collateral: validators lock up stake, and both the chance to propose and the weight of each vote follow stake.",
+      "see": ["stake", "attestation", "slashing"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "stake",
+      "term": "Stake",
+      "topic": "Proof of Stake",
+      "short": "Coins a validator locks up as collateral. More stake means more influence, and misbehaving can destroy part of it.",
+      "match": ["stake"],
+      "in": ["PoS", "DPoS"],
+      "see": ["slashing", "validator"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "validator",
+      "term": "Validator",
+      "topic": "Proof of Stake",
+      "short": "A node that proposes and votes on blocks. In Proof of Stake its vote counts in proportion to its stake.",
+      "match": ["validator"],
+      "see": ["stake", "attestation"],
+      "learn": "pos"
+    },
+    {
+      "id": "slot",
+      "term": "Slot",
+      "topic": "Proof of Stake",
+      "short": "A fixed time window in which one chosen proposer may produce a block. The slot stays empty if that proposer is offline.",
+      "match": ["slot"],
+      "in": ["PoS", "DPoS"],
+      "see": ["epoch", "missed-slot"],
+      "learn": "pos"
+    },
+    {
+      "id": "epoch",
+      "term": "Epoch",
+      "topic": "Proof of Stake",
+      "short": "A run of consecutive slots. Validators vote on one checkpoint per epoch, and finality advances epoch by epoch.",
+      "match": ["epoch"],
+      "see": ["checkpoint", "casper-ffg"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "attestation",
+      "term": "Attestation",
+      "topic": "Proof of Stake",
+      "short": "A validator's signed vote for a block, weighted by its stake.",
+      "match": ["attestation", "attested", "attest"],
+      "see": ["justified", "quorum"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "justified",
+      "term": "Justified checkpoint",
+      "topic": "Proof of Stake",
+      "short": "An epoch's checkpoint is justified once validators holding at least two-thirds of the stake attest to it.",
+      "match": ["justified", "justify", "justification"],
+      "see": ["casper-ffg", "checkpoint"],
+      "lab": "pos-slashing"
+    },
+    {
+      "id": "checkpoint",
+      "term": "Checkpoint",
+      "topic": "Proof of Stake",
+      "short": "The block at the start of an epoch, which validators vote on to justify and then finalise.",
+      "match": ["checkpoint"],
+      "see": ["justified", "casper-ffg"],
+      "lab": "pos-slashing"
+    },
+    {
+      "id": "casper-ffg",
+      "term": "Casper FFG",
+      "topic": "Proof of Stake",
+      "short": "Ethereum's finality gadget: when two consecutive checkpoints are justified, the earlier one becomes final.",
+      "match": ["Casper FFG", "Casper"],
+      "see": ["justified", "finality"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "slashing",
+      "term": "Slashing",
+      "topic": "Proof of Stake",
+      "short": "Burning part of a validator's stake as punishment for provable misbehaviour, such as signing two blocks for one slot.",
+      "match": ["slashing", "slashed", "slash"],
+      "see": ["equivocation", "stake", "nothing-at-stake"],
+      "lab": "pos-slashing",
+      "learn": "pos"
+    },
+    {
+      "id": "equivocation",
+      "term": "Equivocation (double signing)",
+      "topic": "Proof of Stake",
+      "short": "Signing two conflicting blocks or votes for the same slot or turn. Anyone holding both signatures can prove it.",
+      "match": ["equivocation", "double-signing", "double signing", "two-faced"],
+      "see": ["slashing", "byzantine"],
+      "lab": "pos-slashing"
+    },
+    {
+      "id": "nothing-at-stake",
+      "term": "Nothing at stake",
+      "topic": "Proof of Stake",
+      "short": "Without penalties, voting for every fork would cost a validator nothing. Slashing makes that expensive.",
+      "match": ["nothing at stake", "nothing-at-stake"],
+      "see": ["slashing", "fork"],
+      "learn": "pos"
+    },
+    {
+      "id": "dpos",
+      "term": "Delegated Proof of Stake (DPoS)",
+      "topic": "Delegated Proof of Stake",
+      "short": "Token holders vote for a small set of block producers, called witnesses, who take turns producing blocks.",
+      "see": ["witness", "election"],
+      "lab": "dpos-elections",
+      "learn": "dpos"
+    },
+    {
+      "id": "witness",
+      "term": "Witness (block producer)",
+      "topic": "Delegated Proof of Stake",
+      "short": "One of the top-voted nodes that produce DPoS blocks in a fixed rotation. The rest wait as standby candidates.",
+      "match": ["witness", "block producer", "producer", "delegate"],
+      "in": ["DPoS"],
+      "see": ["election", "missed-slot"],
+      "lab": "dpos-elections",
+      "learn": "dpos"
+    },
+    {
+      "id": "election",
+      "term": "Election",
+      "topic": "Delegated Proof of Stake",
+      "short": "Stake-weighted voting that picks the active witnesses. It repeats regularly, so unreliable witnesses can be voted out.",
+      "match": ["election", "voted out"],
+      "in": ["DPoS"],
+      "see": ["witness", "stake"],
+      "lab": "dpos-elections"
+    },
+    {
+      "id": "missed-slot",
+      "term": "Missed slot",
+      "topic": "Delegated Proof of Stake",
+      "short": "A turn in which the scheduled producer made no block, leaving a gap in the chain.",
+      "match": ["missed slot", "missed its turn", "skips its turns"],
+      "see": ["witness", "slot"],
+      "lab": "dpos-elections"
+    },
+    {
+      "id": "irreversible",
+      "term": "Irreversible block",
+      "topic": "Delegated Proof of Stake",
+      "short": "A DPoS block that ⌊2K/3⌋ + 1 of the K witnesses have built on. Reverting it would take most producers colluding.",
+      "match": ["irreversible"],
+      "in": ["DPoS"],
+      "see": ["finality", "witness"],
+      "learn": "dpos"
+    },
+    {
+      "id": "pbft",
+      "term": "PBFT",
+      "topic": "PBFT",
+      "short": "Practical Byzantine Fault Tolerance: a fixed set of replicas agree on each block by voting in three phases.",
+      "long": "PRE-PREPARE fixes the order, PREPARE shows enough replicas saw the same proposal, and COMMIT makes the decision survive a change of leader. Every replica talks to every other, so messages grow with n².",
+      "see": ["replica", "quorum", "view-change"],
+      "lab": "pbft-view-change",
+      "learn": "pbft"
+    },
+    {
+      "id": "replica",
+      "term": "Replica",
+      "topic": "PBFT",
+      "short": "One of the n PBFT nodes. Each keeps a full copy of the state and votes on every block.",
+      "match": ["replica"],
+      "in": ["PBFT"],
+      "see": ["primary", "bft-bound"],
+      "learn": "pbft"
+    },
+    {
+      "id": "primary",
+      "term": "Primary and backups",
+      "topic": "PBFT",
+      "short": "In each view one replica is the primary and proposes blocks; the others are backups that check and vote.",
+      "match": ["primary", "backup"],
+      "in": ["PBFT"],
+      "see": ["view", "view-change"],
+      "lab": "pbft-view-change",
+      "learn": "pbft"
+    },
+    {
+      "id": "view",
+      "term": "View",
+      "topic": "PBFT",
+      "short": "A numbered period with a fixed primary (view mod n). A view change moves to the next view, and so to the next primary.",
+      "match": ["view"],
+      "in": ["PBFT"],
+      "see": ["primary", "view-change"],
+      "lab": "pbft-view-change"
+    },
+    {
+      "id": "pre-prepare",
+      "term": "PRE-PREPARE",
+      "topic": "PBFT",
+      "short": "The primary's proposal message. It gives the block a sequence number in the current view.",
+      "match": ["PRE-PREPARE"],
+      "in": ["PBFT"],
+      "see": ["prepare", "commit"],
+      "learn": "pbft"
+    },
+    {
+      "id": "prepare",
+      "term": "PREPARE",
+      "topic": "PBFT",
+      "short": "Backups broadcast PREPARE to say they accepted the proposal. With 2f matching PREPAREs a replica is prepared.",
+      "match": ["PREPARE", "prepared"],
+      "in": ["PBFT"],
+      "see": ["pre-prepare", "commit", "quorum"],
+      "learn": "pbft"
+    },
+    {
+      "id": "commit",
+      "term": "COMMIT",
+      "topic": "PBFT",
+      "short": "Prepared replicas broadcast COMMIT. With 2f + 1 COMMITs the block is final, and it survives any view change.",
+      "match": ["COMMIT"],
+      "in": ["PBFT"],
+      "see": ["prepare", "quorum", "finality"],
+      "learn": "pbft"
+    },
+    {
+      "id": "quorum",
+      "term": "Quorum",
+      "topic": "PBFT",
+      "short": "The smallest set of votes that can decide: 2f + 1 of n = 3f + 1 replicas in PBFT, two-thirds of the stake in PoS.",
+      "match": ["quorum", "2f + 1"],
+      "see": ["bft-bound", "justified"],
+      "lab": "pbft-view-change",
+      "learn": "pbft"
+    },
+    {
+      "id": "bft-bound",
+      "term": "n ≥ 3f + 1",
+      "topic": "PBFT",
+      "short": "To tolerate f Byzantine replicas PBFT needs at least 3f + 1, so any two quorums of 2f + 1 share at least one honest replica.",
+      "match": ["3f + 1", "3f+1"],
+      "see": ["quorum", "byzantine"],
+      "lab": "pbft-view-change",
+      "learn": "pbft"
+    },
+    {
+      "id": "view-change",
+      "term": "View change",
+      "topic": "PBFT",
+      "short": "How replicas replace a crashed, slow or lying primary. Each vote carries what its sender had prepared, so nothing that may have committed is lost.",
+      "match": ["view change", "view-change"],
+      "in": ["PBFT"],
+      "see": ["new-view", "view-timer", "liveness"],
+      "lab": "pbft-view-change",
+      "learn": "pbft"
+    },
+    {
+      "id": "new-view",
+      "term": "NEW-VIEW",
+      "topic": "PBFT",
+      "short": "The next primary's message proving that 2f + 1 replicas agreed to change view. The normal three phases then restart.",
+      "match": ["NEW-VIEW", "new view"],
+      "in": ["PBFT"],
+      "see": ["view-change"],
+      "lab": "pbft-view-change"
+    },
+    {
+      "id": "view-timer",
+      "term": "View timer",
+      "topic": "PBFT",
+      "short": "Each backup starts a timer while it waits for a decision. If the timer runs out, the backup votes to replace the primary.",
+      "match": ["view timer", "timer"],
+      "in": ["PBFT"],
+      "see": ["view-change"],
+      "lab": "pbft-view-change"
+    },
+    {
+      "id": "poet",
+      "term": "Proof of Elapsed Time (PoET)",
+      "topic": "PoET",
+      "short": "Each validator waits a random time drawn by trusted hardware; whoever's wait ends first proposes the next block.",
+      "see": ["tee", "wait-certificate", "z-test"],
+      "learn": "poet"
+    },
+    {
+      "id": "tee",
+      "term": "Trusted hardware (TEE)",
+      "topic": "PoET",
+      "short": "A trusted execution environment, such as Intel SGX, runs code its host cannot tamper with, so its random waits can be believed.",
+      "match": ["trusted hardware", "TEE", "SGX"],
+      "see": ["wait-certificate", "poet"],
+      "learn": "poet"
+    },
+    {
+      "id": "wait-certificate",
+      "term": "Wait certificate",
+      "topic": "PoET",
+      "short": "Proof from the trusted hardware that a validator really waited its drawn time. Others check it before accepting the block.",
+      "match": ["wait certificate", "certificate"],
+      "in": ["PoET"],
+      "see": ["tee"],
+      "learn": "poet"
+    },
+    {
+      "id": "z-test",
+      "term": "z-test (win-rate check)",
+      "topic": "PoET",
+      "short": "Compares each validator's wins with its fair share. Winning far too often suggests a compromised timer, so its blocks are rejected.",
+      "match": ["z-test"],
+      "see": ["poet", "gini"],
+      "learn": "poet"
+    },
+    {
+      "id": "throughput",
+      "term": "Throughput",
+      "topic": "Metrics",
+      "short": "How many transactions the network confirms per second (TPS).",
+      "match": ["throughput", "TPS"],
+      "see": ["finality", "message-complexity"]
+    },
+    {
+      "id": "message-complexity",
+      "term": "Message complexity",
+      "topic": "Metrics",
+      "short": "How many messages a protocol sends per block. PBFT's all-to-all voting grows with n², which limits it to small networks.",
+      "match": ["message complexity"],
+      "see": ["pbft", "throughput"]
+    },
+    {
+      "id": "gini",
+      "term": "Gini coefficient",
+      "topic": "Metrics",
+      "short": "Inequality on a scale of 0 to 1: 0 means every node produced the same number of blocks, 1 means one node produced them all.",
+      "match": ["Gini"],
+      "see": ["entropy"]
+    },
+    {
+      "id": "entropy",
+      "term": "Shannon entropy",
+      "topic": "Metrics",
+      "short": "How unpredictable the next block producer is. Higher entropy means block production is spread more evenly.",
+      "match": ["entropy"],
+      "see": ["gini"]
+    },
+    {
+      "id": "tail-latency",
+      "term": "p95 and p99 latency",
+      "topic": "Metrics",
+      "short": "The time within which 95% (or 99%) of blocks were finalised. It shows the slow tail that an average hides.",
+      "match": ["p95", "p99"],
+      "see": ["finality", "throughput"]
+    },
+    {
+      "id": "seed",
+      "term": "Seed",
+      "topic": "Metrics",
+      "short": "The starting number for the simulator's random generator. The same seed and settings replay exactly the same run.",
+      "match": ["seed"],
+      "see": ["consensus"]
+    }
+  ]
+}

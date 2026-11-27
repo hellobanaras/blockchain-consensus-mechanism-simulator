@@ -1,0 +1,71 @@
+{
+  "id": "partition-pow",
+  "order": 7,
+  "title": "Partition on PoW",
+  "protocol": "PoW",
+  "level": "Intermediate",
+  "minutes": 8,
+  "summary": "Split the network in half. PoW keeps mining on both sides — the chain forks until the partition heals.",
+  "learn": "/learn/pow",
+  "objectives": [
+    "See a network partition create two competing tips",
+    "Explain why PoW chooses liveness over instant agreement",
+    "Link partition recovery to orphan blocks"
+  ],
+  "run": {
+    "algorithm": "PoW",
+    "nodes": 8,
+    "seed": 21,
+    "latencyMs": 80,
+    "blockMs": 1000,
+    "rounds": 60,
+    "faults": [
+      { "type": "NetworkPartition", "triggerAtSeconds": 8, "durationSeconds": 25, "affectedNodeFraction": 0.5 }
+    ]
+  },
+  "steps": [
+    {
+      "id": "steady",
+      "type": "narrate",
+      "title": "One chain",
+      "body": "Eight miners on a full mesh. Watch a normal block before the partition at 8 s.",
+      "playUntil": { "kind": "BlockFound", "minRound": 2 },
+      "explain": "Block #{d.h} from {node} is on the canonical chain everyone sees."
+    },
+    {
+      "id": "p-fork",
+      "type": "predict",
+      "title": "Predict: split the network",
+      "body": "At 8 s the network splits into two halves that cannot talk. What happens to the chain?",
+      "options": [
+        "Mining stops until the split heals",
+        "Each half keeps extending its own tip — a fork",
+        "One half always wins instantly"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "split",
+      "type": "checkpoint",
+      "title": "Partition applied",
+      "watch": { "kind": "FaultApplied", "data": { "type": "NetworkPartition" } },
+      "explain": "The network is split. Miners on each side only hear their half.",
+      "reveal": "p-fork"
+    },
+    {
+      "id": "fork",
+      "type": "checkpoint",
+      "title": "Two tips",
+      "body": "Watch the ledger split into competing branches.",
+      "watch": { "kind": "Fork" },
+      "explain": "Two blocks at the same height — the network is temporarily split. This is liveness: both sides keep working."
+    },
+    {
+      "id": "compare",
+      "type": "narrate",
+      "title": "Compare with PBFT",
+      "body": "PoW forks under partition. PBFT halts instead. Run the same fault on both in Compare.",
+      "href": "/compare?scenario=partition"
+    }
+  ]
+}

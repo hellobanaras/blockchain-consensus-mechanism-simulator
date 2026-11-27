@@ -1,0 +1,230 @@
+@using System.Globalization
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Simulation.Engine
+@using Consensus.Core.Simulation.Trace
+@inject ISimulationService SimService
+@inject ISnackbar Snackbar
+@implements IDisposable
+
+@*
+    Live experiment controls beside the theatre: fault injection and protocol
+    policy. Both are queued by the engine and applied at the next round start.
+*@
+<AuthorizeView Policy="OperatorOrHigher">
+    @if (header != null)
+    {
+        <MudPaper Elevation="0" Outlined="true" Class="pa-4">
+            <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center" Class="mb-3" Style="flex-wrap: wrap; gap: .5rem;">
+                <MudText Typo="Typo.h6">
+                    <MudIcon Icon="@Icons.Material.Filled.Science" Class="me-2" />
+                    Experiment controls
+                </MudText>
+                <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info" Icon="@Icons.Material.Filled.Schedule">
+                    Changes take effect when the next round starts
+                </MudChip>
+            </MudStack>
+            <MudGrid Spacing="4">
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle2" Class="mb-1">Inject a fault</MudText>
+                    <MudText Typo="Typo.body2" Class="mb-3">
+                        Target: <b>@TargetLabel</b>.
+                        <span style="opacity: .75">Click a node in the theatre to target it instead.</span>
+                    </MudText>
+                    <MudStack Row="true" Spacing="2" Class="mb-3" Style="flex-wrap: wrap;">
+                        <MudSelect T="double" Label="Lasts (simulated)" @bind-Value="duration" Dense="true" Variant="Variant.Outlined" Style="min-width: 150px; max-width: 180px;">
+                            <MudSelectItem T="double" Value="3">3 s</MudSelectItem>
+                            <MudSelectItem T="double" Value="10">10 s</MudSelectItem>
+                            <MudSelectItem T="double" Value="30">30 s</MudSelectItem>
+                            <MudSelectItem T="double" Value="0">Until cleared</MudSelectItem>
+                        </MudSelect>
+                        @if (behaviors.Length > 0)
+                        {
+                            <MudSelect T="string" Label="Byzantine behaviour" @bind-Value="behavior" Dense="true" Variant="Variant.Outlined" Style="min-width: 170px; max-width: 220px;">
+                                @foreach (var b in behaviors)
+                                {
+                                    <MudSelectItem T="string" Value="@b">@b</MudSelectItem>
+                                }
+                            </MudSelect>
+                        }
+                    </MudStack>
+                    <MudStack Row="true" Spacing="2" Style="flex-wrap: wrap;">
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.PowerSettingsNew"
+                                   Disabled="@busy" OnClick="@(() => Fault(FaultTypes.Crash))">
+                            Crash @(Target == null ? "the leader" : "node")
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.MoodBad"
+                                   Disabled="@(busy || behaviors.Length == 0)" OnClick="@(() => Fault(FaultTypes.Byzantine))">
+                            Make Byzantine
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.CallSplit"
+                                   Disabled="@busy" OnClick="@(() => Fault(FaultTypes.Partition))">
+                            @(Target == null ? "Split network in half" : "Isolate node")
+                        </MudButton>
+                        <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.Speed"
+                                   Disabled="@busy" OnClick="@(() => Fault(FaultTypes.Latency))">
+                            Slow links ×3
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Default" StartIcon="@Icons.Material.Filled.Healing"
+                                   Disabled="@busy" OnClick="@(() => Fault(FaultTypes.ClearAll))">
+                            Clear all
+                        </MudButton>
+                    </MudStack>
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudText Typo="Typo.subtitle2" Class="mb-2">Protocol policy</MudText>
+                    @foreach (var policy in header.Policies)
+                    {
+                        var key = policy.Key;
+                        <div class="mb-2">
+                            <MudStack Row="true" Justify="Justify.SpaceBetween">
+                                <MudText Typo="Typo.body2">@policy.Label</MudText>
+                                <MudText Typo="Typo.body2" Class="font-weight-bold">
+                                    @Format(values[key]) @policy.Unit
+                                    @if (queued.ContainsKey(key))
+                                    {
+                                        <span style="opacity: .6"> (queued @Format(queued[key]); now @Format(applied[key]))</span>
+                                    }
+                                    else if (Math.Abs(values[key] - applied[key]) > 1e-9)
+                                    {
+                                        <span style="opacity: .6"> (now @Format(applied[key]))</span>
+                                    }
+                                </MudText>
+                            </MudStack>
+                            <MudSlider T="double" Min="@policy.Min" Max="@policy.Max" Step="@policy.Step" Size="Size.Small" Color="Color.Primary"
+                                       Value="@values[key]" ValueChanged="@(v => values[key] = v)" />
+                            <MudText Typo="Typo.caption" Style="opacity: .75">@policy.Help</MudText>
+                        </div>
+                    }
+                    <MudStack Row="true" Spacing="2">
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(busy || !Changed)" OnClick="ApplyPolicies">
+                            Apply changes
+                        </MudButton>
+                        <MudButton Variant="Variant.Text" Disabled="@(busy || !Changed)" OnClick="ResetPolicies">Undo</MudButton>
+                    </MudStack>
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+    }
+</AuthorizeView>
+
+@code {
+    [Parameter, EditorRequired] public Guid SimulationId { get; set; }
+    [Parameter] public int? Target { get; set; }
+
+    private TraceHeader? header;
+    private string[] behaviors = [];
+    private string? behavior;
+    private double duration = 10;
+    private bool busy;
+    private bool disposed;
+    private readonly Dictionary<string, double> values = new();
+    private readonly Dictionary<string, double> applied = new();
+    private readonly Dictionary<string, double> queued = new();
+
+    private bool Changed => values.Any(kv => Math.Abs(kv.Value - queued.GetValueOrDefault(kv.Key, applied[kv.Key])) > 1e-9);
+
+    private string TargetLabel => Target is { } i && header != null && i < header.Nodes.Count
+        ? header.Nodes[i].Name.Replace('_', ' ')
+        : "the current leader";
+
+    protected override void OnInitialized()
+    {
+        SimService.RoundCompleted += OnRoundCompleted;
+        var snapshot = SimService.GetTheatreSnapshot(SimulationId, 1);
+        if (snapshot == null) return;
+        header = snapshot.Header;
+        behaviors = header.Proto.TryGetValue("behaviors", out var list) && list is IEnumerable<string> names ? names.ToArray() : [];
+        behavior = behaviors.FirstOrDefault();
+        var current = snapshot.Rounds.LastOrDefault()?.Snapshot.Proto.GetValueOrDefault("pol") as IDictionary<string, object>;
+        foreach (var policy in header.Policies)
+        {
+            var value = current != null && current.TryGetValue(policy.Key, out var v) ? EngineConfig.AsDouble(v) ?? policy.Value : policy.Value;
+            values[policy.Key] = value;
+            applied[policy.Key] = value;
+        }
+        if (snapshot.Rounds.LastOrDefault() is { } latest)
+        {
+            ApplyRecordedPolicies(latest);
+            foreach (var key in applied.Keys) values[key] = applied[key];
+        }
+    }
+
+    private void OnRoundCompleted(object? sender, Consensus.Core.Models.RoundCompletedEventArgs e)
+    {
+        if (disposed || e.Simulation.Id != SimulationId) return;
+        _ = InvokeAsync(() =>
+        {
+            if (disposed) return;
+            ApplyRecordedPolicies(e.Trace);
+            StateHasChanged();
+        });
+    }
+
+    private void ApplyRecordedPolicies(RoundTrace trace)
+    {
+        foreach (var change in trace.Events.Where(e => e.Kind == TraceKind.PolicyChanged))
+        {
+            if (change.Data?.GetValueOrDefault("key") is not string key || !applied.ContainsKey(key)
+                || EngineConfig.AsDouble(change.Data.GetValueOrDefault("to")) is not { } value) continue;
+            applied[key] = value;
+            if (queued.TryGetValue(key, out var requested) && Math.Abs(requested - value) < 1e-9) queued.Remove(key);
+        }
+    }
+
+    private async Task Fault(string type)
+    {
+        busy = true;
+        try
+        {
+            var command = new FaultCommand
+            {
+                Type = type,
+                Nodes = Target is { } node && type != FaultTypes.Latency && type != FaultTypes.ClearAll ? [node] : null,
+                Target = Target == null && type is FaultTypes.Crash or FaultTypes.Byzantine ? "leader" : null,
+                Behavior = type == FaultTypes.Byzantine ? behavior : null,
+                LatencyScale = type == FaultTypes.Latency ? 3 : null,
+                DurationSeconds = type == FaultTypes.ClearAll || duration <= 0 ? null : duration
+            };
+            var ok = await SimService.InjectFaultAsync(SimulationId, command);
+            Snackbar.Add(ok ? "Fault queued for the next round" : "The run is no longer live", ok ? Severity.Info : Severity.Warning);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private async Task ApplyPolicies()
+    {
+        busy = true;
+        try
+        {
+            var rejected = new List<string>();
+            foreach (var (key, value) in values.Where(kv => Math.Abs(kv.Value - queued.GetValueOrDefault(kv.Key, applied[kv.Key])) > 1e-9).ToList())
+            {
+                if (await SimService.SetPolicyAsync(SimulationId, key, value)) queued[key] = value;
+                else rejected.Add(key);
+            }
+            Snackbar.Add(rejected.Count == 0 ? "Policy change queued for the next round" : $"Not applied: {string.Join(", ", rejected)}",
+                rejected.Count == 0 ? Severity.Info : Severity.Warning);
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void ResetPolicies()
+    {
+        foreach (var key in applied.Keys) values[key] = queued.GetValueOrDefault(key, applied[key]);
+    }
+
+    public void Dispose()
+    {
+        disposed = true;
+        SimService.RoundCompleted -= OnRoundCompleted;
+    }
+
+    private static string Format(double value) =>
+        value == Math.Floor(value) ? value.ToString("0", CultureInfo.InvariantCulture) : value.ToString("0.###", CultureInfo.InvariantCulture);
+}

@@ -1,0 +1,12 @@
+@page "/specialized-analytics"
+@using Consensus.Web.Components.Shared
+
+<PageTitle>Protocol observations · Consensus Lab</PageTitle>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+    <MudText Typo="Typo.h4" GutterBottom="true">Protocol observations</MudText>
+    <MudText Typo="Typo.body1" Class="mb-5">Inspect one real simulation at a time. Compare its proposer distribution, protocol events and measured virtual-time performance with its recorded settings.</MudText>
+    <ObservedSimulationAnalytics InitialSimulationId="SimulationId" />
+</MudContainer>
+@code {
+    [SupplyParameterFromQuery(Name = "simulationId")] public Guid? SimulationId { get; set; }
+}

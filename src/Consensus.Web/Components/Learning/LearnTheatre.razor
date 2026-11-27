@@ -1,0 +1,63 @@
+@namespace Consensus.Web.Components.Learning
+@using Consensus.Core.Simulation.Teaching
+
+@*
+    A fixed-seed teaching run (TeachingScenarios, served by ScriptedTraceService) in
+    the real theatre, with chapter chips that pause on each moment the page explains.
+*@
+<figure id="watch" class="learn-theatre">
+    <div class="lt-head">
+        <div class="lt-text">
+            <span class="lt-kicker">Real engine trace · seed @scenario.Request.RandomSeed · @scenario.Request.NodeCount nodes</span>
+            <span class="lt-summary">@scenario.Summary</span>
+        </div>
+        @if (LabHref != null)
+        {
+            <MudButton Href="@LabHref" Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                       EndIcon="@Icons.Material.Filled.Science">Do the lab</MudButton>
+        }
+    </div>
+    <div class="lt-chapters" role="group" aria-label="Jump to a moment in this run">
+        @for (var i = 0; i < scenario.Chapters.Count; i++)
+        {
+            var index = i;
+            <button type="button" class="lt-chip @(index == active ? "on" : null)" aria-pressed="@(index == active ? "true" : "false")"
+                    @onclick="() => Jump(index)">
+                <span class="lt-n">@(index + 1)</span>@scenario.Chapters[index].Label
+            </button>
+        }
+        <button type="button" class="lt-chip lt-restart" @onclick="Restart">
+            <span class="lt-n" aria-hidden="true">↺</span>From the start
+        </button>
+    </div>
+    <ConsensusTheatre @ref="theatre" Scripted="@Key" Title="@scenario.Title" PlayWhenVisible="true" />
+    <figcaption class="lt-foot">
+        <kbd>Space</kbd> play or pause · <kbd>←</kbd> <kbd>→</kbd> step event by event ·
+        <kbd>Shift</kbd>+<kbd>→</kbd> next key moment · click a node to follow it · <kbd>?</kbd> all shortcuts
+    </figcaption>
+</figure>
+
+@code {
+    [Parameter, EditorRequired] public string Key { get; set; } = "";
+    [Parameter] public string? LabHref { get; set; }
+
+    private TeachingScenario scenario = null!;
+    private ConsensusTheatre? theatre;
+    private int active = -1;
+
+    protected override void OnParametersSet() => scenario = TeachingScenarios.All[Key];
+
+    private async Task Jump(int index)
+    {
+        active = index;
+        if (theatre != null) await theatre.JumpAsync(scenario.Chapters[index].Spec);
+    }
+
+    private async Task Restart()
+    {
+        active = -1;
+        if (theatre == null) return;
+        await theatre.SeekAsync(0);
+        await theatre.PlayAsync();
+    }
+}

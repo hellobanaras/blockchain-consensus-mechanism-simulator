@@ -1,0 +1,492 @@
+@namespace Consensus.Web.Components.Learning
+@using Consensus.Core.Enums
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Models
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Web.Services
+@inject ISimulationService SimService
+@inject LabProgressStore Progress
+@inject ILogger<LabRunner> Logger
+@implements IAsyncDisposable
+
+@*
+    Walks a learner through a LabDefinition on a run of their own. Waiting steps arm a
+    theatre watch and let the run play; the theatre reports the moment, the run pauses
+    there, and the coach explains it from the event's own data.
+*@
+<div class="lab-run" data-ready="@(ready ? "true" : "false")">
+@if (runId == Guid.Empty)
+{
+    <header class="li-head">
+        <h1>@Lab.Title</h1>
+        <span class="li-chip">@Lab.Protocol</span>
+        <span class="li-chip">@Lab.Level</span>
+        <span class="li-chip">@Lab.Minutes min</span>
+    </header>
+    <section class="lab-intro">
+        <div class="li-main">
+            <p class="li-summary"><GlossaryText Text="@Lab.Summary" Protocol="@Lab.Protocol" /></p>
+            @if (Lab.Objectives.Count > 0)
+            {
+                <h2 class="li-h">By the end you can</h2>
+                <ul class="li-objectives">
+                    @foreach (var objective in Lab.Objectives)
+                    {
+                        <li>@objective</li>
+                    }
+                </ul>
+            }
+            <h2 class="li-h">The plan</h2>
+            <ol class="li-plan">
+                @foreach (var step in Lab.Steps)
+                {
+                    var (stepIcon, stepLabel) = Describe(step.Type);
+                    <li data-type="@step.Type"><MudIcon Icon="@stepIcon" Size="Size.Small" /><span class="li-plan-type">@stepLabel</span>@step.Title</li>
+                }
+            </ol>
+            <p class="li-note">
+                You get your own run of the real engine. It pauses whenever the lab needs you, and the
+                controls under the network let you play, pause, step or change speed at any time.
+            </p>
+        </div>
+        <aside class="li-side">
+            <dl class="li-facts">
+                <div><dt>Protocol</dt><dd>@Lab.Protocol</dd></div>
+                <div><dt>Network</dt><dd>@Lab.Run.Nodes nodes@(Lab.Run.Byzantine > 0 ? $", {Lab.Run.Byzantine} adversarial" : "")</dd></div>
+                <div><dt>Seed</dt><dd>@Lab.Run.Seed</dd></div>
+                <div><dt>Length</dt><dd>@Lab.Steps.Count steps · about @Lab.Minutes min</dd></div>
+            </dl>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true"
+                       StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(!ready || starting)" OnClick="StartAsync">
+                @(!ready ? "Connecting…" : starting ? "Starting…" : "Start the lab")
+            </MudButton>
+            @if (Lab.Learn != null)
+            {
+                <MudButton Href="@Lab.Learn" Variant="Variant.Text" Color="Color.Primary" FullWidth="true">Read the tutorial first</MudButton>
+            }
+            @if (error != null)
+            {
+                <MudAlert Severity="Severity.Error" Dense="true">@error</MudAlert>
+            }
+        </aside>
+    </section>
+}
+else
+{
+    <div class="lab-stage">
+    <section class="lab-coach" data-type="@(Done ? "done" : Step.Type)">
+        <ol class="lc-rail" aria-label="Progress: step @(Math.Min(index + 1, Lab.Steps.Count)) of @Lab.Steps.Count">
+            @for (var i = 0; i < Lab.Steps.Count; i++)
+            {
+                <li class="@(Done || i < index ? "past" : i == index ? "now" : null)" title="@Lab.Steps[i].Title"></li>
+            }
+        </ol>
+
+        @if (Done)
+        {
+            <div class="lc-card" @key="-1">
+                <div class="lc-main">
+                    <span class="lc-kicker"><MudIcon Icon="@Icons.Material.Rounded.EmojiEvents" Size="Size.Small" />Lab complete</span>
+                    <h2 class="lc-title">@(correct == Gradable ? "Every call was right." : "Done, and now you have seen it happen.")</h2>
+                    <p class="lc-body">
+                        You got @correct of @Gradable predictions and questions right. The run is still yours:
+                        keep playing it below, or move on.
+                    </p>
+                    <p class="lc-save" role="status" data-saved="@(saved ? "true" : "false")">
+                        @(saving ? "Saving completion on this device…" : saved ? "Completion saved on this device." : "Completion could not be saved. Retry before leaving to keep your progress.")
+                    </p>
+                    @if (!saving && !saved)
+                    {
+                        <MudButton Variant="Variant.Outlined" OnClick="FinishAsync">Retry saving progress</MudButton>
+                    }
+                    <ul class="lc-recap">
+                        @foreach (var objective in Lab.Objectives)
+                        {
+                            <li><MudIcon Icon="@Icons.Material.Rounded.CheckCircle" Size="Size.Small" Color="Color.Success" />@objective</li>
+                        }
+                    </ul>
+                </div>
+                <div class="lc-actions">
+                    @if (Next != null)
+                    {
+                        <MudButton Href="@($"/labs/{Next.Id}")" Variant="Variant.Filled" Color="Color.Primary" Disabled="saving"
+                                   EndIcon="@Icons.Material.Rounded.ArrowForward">Next: @Next.Title</MudButton>
+                    }
+                    else
+                    {
+                        <MudButton Href="/labs" Variant="Variant.Filled" Color="Color.Primary" Disabled="saving">All labs</MudButton>
+                    }
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Replay"
+                               Disabled="@(starting || saving)" OnClick="RestartAsync">Do it again</MudButton>
+                </div>
+            </div>
+        }
+        else
+        {
+            var (icon, label) = Describe(Step.Type);
+            <div class="lc-card" @key="index">
+                <div class="lc-main" aria-live="polite">
+                    <span class="lc-kicker"><MudIcon Icon="@icon" Size="Size.Small" />Step @(index + 1) of @Lab.Steps.Count · @label</span>
+                    <h2 class="lc-title">@Step.Title</h2>
+                    @if (Step.Body != null && (moment == null || Step.Explain == null))
+                    {
+                        <p class="lc-body"><GlossaryText Text="@Step.Body" Protocol="@Lab.Protocol" /></p>
+                    }
+
+                    @if (Step.Type is "predict" or "quiz")
+                    {
+                        <fieldset class="lc-options" disabled="@answered">
+                            <legend class="lc-sr">@Step.Title</legend>
+                            @for (var i = 0; i < Step.Options.Count; i++)
+                            {
+                                var option = i;
+                                <label class="lc-option @OptionClass(option)">
+                                    <input type="radio" name="@($"lab-{index}")" checked="@(choice == option)" @onchange="() => choice = option" />
+                                    <span class="lc-letter">@((char)('A' + option))</span>
+                                    <span>@Step.Options[option]</span>
+                                </label>
+                            }
+                        </fieldset>
+                    }
+
+                    @if (moment != null && Step.Explain != null)
+                    {
+                        <p class="lc-explain"><GlossaryText Text="@LabText.Fill(Step.Explain, moment.R, moment.N, moment.Why, moment.D)" Protocol="@Lab.Protocol" /></p>
+                    }
+                    @if (Step.Type == "quiz" && answered)
+                    {
+                        var right = choice == Step.Answer;
+                        <p class="lc-verdict @(right ? "right" : "wrong")">
+                            <MudIcon Icon="@(right ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Cancel)" Size="Size.Small" />
+                            <strong>@(right ? "Correct." : "Not quite.")</strong>
+                            <span><GlossaryText Text="@Step.Explain" Protocol="@Lab.Protocol" /></span>
+                        </p>
+                    }
+                    @if (moment != null && Step.Reveal is { } reveal && predictions.TryGetValue(reveal, out var picked))
+                    {
+                        var predicted = Lab.Steps.First(s => s.Id == reveal);
+                        var held = picked == predicted.Answer;
+                        <p class="lc-verdict @(held ? "right" : "wrong")">
+                            <MudIcon Icon="@(held ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Cancel)" Size="Size.Small" />
+                            <strong>@(held ? "Your prediction held." : "Not what you predicted.")</strong>
+                            <span>You said “@predicted.Options[picked]”.</span>
+                            @if (!held)
+                            {
+                                <span>What happened: “@predicted.Options[predicted.Answer!.Value]”.</span>
+                            }
+                        </p>
+                    }
+                    @if (Stranded)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-3">
+                            This run reached its last round before the lab was finished. Start again to get a fresh run.
+                        </MudAlert>
+                    }
+                    @if (error != null)
+                    {
+                        <MudAlert Severity="Severity.Error" Dense="true" Class="mt-3">@error</MudAlert>
+                    }
+                </div>
+
+                <div class="lc-actions">
+                    @if (Stranded)
+                    {
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Replay"
+                                   Disabled="starting" OnClick="RestartAsync">Start again</MudButton>
+                    }
+                    else if (waiting || acting)
+                    {
+                        <span class="lc-wait"><span class="lc-pulse" aria-hidden="true"></span>@(acting ? "Takes effect at the next round…" : $"Watching for {WaitLabel}…")</span>
+                        <span class="lc-hint">Too slow? Raise the speed under the network.</span>
+                    }
+                    else
+                    {
+                        switch (Step.Type)
+                        {
+                            case "predict":
+                                <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" Disabled="choice == null" OnClick="LockInAsync">Lock in my prediction</MudButton>
+                                break;
+                            case "quiz" when !answered:
+                                <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" Disabled="choice == null" OnClick="Check">Check my answer</MudButton>
+                                break;
+                            case "act":
+                                <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Bolt" OnClick="ActAsync">@(Step.Button ?? "Apply")</MudButton>
+                                break;
+                            default:
+                                @if (!string.IsNullOrEmpty(Step.Href))
+                                {
+                                    <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Secondary" Href="@Step.Href" Target="_blank"
+                                               EndIcon="@Icons.Material.Rounded.OpenInNew">Open</MudButton>
+                                }
+                                <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" OnClick="ContinueAsync"
+                                           EndIcon="@(IsLast ? Icons.Material.Rounded.Flag : Icons.Material.Rounded.ArrowForward)">@(IsLast ? "Finish the lab" : "Continue")</MudButton>
+                                break;
+                        }
+                    }
+                </div>
+            </div>
+        }
+    </section>
+
+    <div class="lab-theatre">
+        <ConsensusTheatre @key="runId" @ref="theatre" SimulationId="runId" Title="@Lab.Title" Control="true"
+                          Moment="OnMoment" Ready="EnterAsync" />
+    </div>
+    </div>
+}
+</div>
+
+@code {
+    [Parameter, EditorRequired] public LabDefinition Lab { get; set; } = null!;
+    [Parameter] public LabDefinition? Next { get; set; }
+
+    private static readonly Dictionary<string, string> WaitLabels = new()
+    {
+        ["BlockFound"] = "a block",
+        ["Fork"] = "a fork",
+        ["Orphan"] = "a block to be orphaned",
+        ["Finalized"] = "a block to settle",
+        ["PrivateRelease"] = "the attacker to reveal its chain",
+        ["Reorg"] = "a reorganisation",
+        ["Commit"] = "a commit",
+        ["ViewChange"] = "a view change",
+        ["NewView"] = "the new view",
+        ["RoundEnd"] = "the round to end",
+        ["LeaderElected"] = "the slot leader",
+        ["Equivocation"] = "a double signature",
+        ["Slash"] = "the penalty",
+        ["Checkpoint"] = "the epoch checkpoint",
+        ["Election"] = "the election",
+        ["SlotMissed"] = "a missed turn",
+        ["Flagged"] = "a flag"
+    };
+
+    private ConsensusTheatre? theatre;
+    private Guid runId;
+    private int index;
+    private int? choice;
+    private int correct;
+    private bool starting, waiting, acting, answered, ended, saved, subscribed;
+    private bool ready, saving, disposed;
+    private TheatreMoment? moment, last;
+    private string? error;
+    private readonly Dictionary<string, int> predictions = new();
+
+    private bool Done => index >= Lab.Steps.Count;
+    private LabStep Step => Lab.Steps[index];
+    private bool IsLast => index == Lab.Steps.Count - 1;
+    private int Gradable => Lab.Steps.Count(s => s.Type is "predict" or "quiz");
+    private string WatchId => $"{runId:N}:{index}";
+    private string WaitLabel => WaitLabels.GetValueOrDefault(Step.WaitFor?.Kind ?? "", "the next moment");
+
+    private bool Stranded => ended && !Done &&
+        Lab.Steps.Skip(moment != null || answered ? index + 1 : index).Any(s => s.WaitFor != null);
+
+    private static (string Icon, string Label) Describe(string type) => type switch
+    {
+        "narrate" => (Icons.Material.Rounded.Visibility, "Watch"),
+        "predict" => (Icons.Material.Rounded.Psychology, "Predict"),
+        "act" => (Icons.Material.Rounded.TouchApp, "Your move"),
+        "checkpoint" => (Icons.Material.Rounded.Flag, "Checkpoint"),
+        _ => (Icons.Material.Rounded.Quiz, "Quiz")
+    };
+
+    private string? OptionClass(int option)
+    {
+        if (Step.Type == "quiz" && answered)
+            return option == Step.Answer ? "right" : choice == option ? "wrong" : "dim";
+        return choice == option ? "picked" : null;
+    }
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        ready = true;
+        StateHasChanged();
+    }
+
+    private async Task StartAsync()
+    {
+        if (!ready || starting || disposed) return;
+        starting = true;
+        error = null;
+        try
+        {
+            var run = await SimService.CreateSimulationAsync(Lab.Run.ToRequest($"Lab: {Lab.Title}"));
+            if (disposed)
+            {
+                await SimService.StopSimulationAsync(run.Id);
+                return;
+            }
+            await SimService.PauseSimulationAsync(run.Id);
+            if (!await SimService.StartSimulationAsync(run.Id)) throw new InvalidOperationException("The run did not start");
+            if (disposed)
+            {
+                await SimService.StopSimulationAsync(run.Id);
+                return;
+            }
+            if (!subscribed)
+            {
+                SimService.SimulationStatusChanged += OnStatusChanged;
+                subscribed = true;
+            }
+            index = 0;
+            correct = 0;
+            predictions.Clear();
+            last = null;
+            ended = false;
+            saved = false;
+            ClearStep();
+            runId = run.Id;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Lab {Lab} could not start a run", Lab.Id);
+            error = "The lab could not start a run. Try again in a moment.";
+        }
+        finally
+        {
+            starting = false;
+        }
+    }
+
+    private async Task RestartAsync()
+    {
+        await StopRunAsync();
+        await StartAsync();
+    }
+
+    private void ClearStep()
+    {
+        moment = null;
+        choice = null;
+        answered = false;
+        waiting = false;
+        acting = false;
+        error = null;
+    }
+
+    private async Task EnterAsync()
+    {
+        ClearStep();
+        if (Done)
+        {
+            await FinishAsync();
+            return;
+        }
+        if (Step.Type != "act" && Step.WaitFor is { } spec && theatre != null)
+        {
+            waiting = true;
+            await theatre.WatchAsync(WatchId, spec, last);
+            await SimService.ResumeSimulationAsync(runId);
+        }
+        else
+        {
+            await SimService.PauseSimulationAsync(runId);
+        }
+    }
+
+    private async Task OnMoment(TheatreMoment hit)
+    {
+        if (Done || hit.Id != WatchId) return;
+        last = hit;
+        if (acting)
+        {
+            await ContinueAsync();
+            return;
+        }
+        waiting = false;
+        moment = hit;
+        await SimService.PauseSimulationAsync(runId);
+    }
+
+    private async Task ActAsync()
+    {
+        if (theatre == null) return;
+        acting = true;
+        error = null;
+        await theatre.WatchAsync(WatchId, Step.WaitFor!, last);
+        var accepted = Step.Fault != null
+            ? await SimService.InjectFaultAsync(runId, Step.Fault)
+            : await SimService.SetPolicyAsync(runId, Step.Policy!.Key, Step.Policy.Value);
+        if (!accepted)
+        {
+            acting = false;
+            await theatre.UnwatchAsync(WatchId);
+            error = "The run did not accept that change.";
+            return;
+        }
+        await SimService.ResumeSimulationAsync(runId);
+    }
+
+    private async Task LockInAsync()
+    {
+        if (choice is not { } picked) return;
+        predictions[Step.Id] = picked;
+        if (picked == Step.Answer) correct++;
+        await ContinueAsync();
+    }
+
+    private void Check()
+    {
+        if (Done || answered || choice is not { } picked) return;
+        answered = true;
+        if (picked == Step.Answer) correct++;
+    }
+
+    private async Task ContinueAsync()
+    {
+        index++;
+        await EnterAsync();
+    }
+
+    private async Task FinishAsync()
+    {
+        if (saved || saving || disposed) return;
+        saving = true;
+        try
+        {
+            await SimService.PauseSimulationAsync(runId);
+            saved = await Progress.SaveAsync(Lab.Id, new LabProgress(correct, Gradable, DateTimeOffset.UtcNow));
+        }
+        finally
+        {
+            saving = false;
+            if (!disposed) StateHasChanged();
+        }
+    }
+
+    private void OnStatusChanged(object? sender, SimulationStatusChangedEventArgs e)
+    {
+        if (disposed || e.Simulation.Id != runId || e.Simulation.Status is not (SimulationStatus.Completed or SimulationStatus.Stopped or SimulationStatus.Failed)) return;
+        var finished = e.Simulation.Id;
+        _ = InvokeAsync(() =>
+        {
+            if (disposed || finished != runId) return;
+            ended = true;
+            waiting = false;
+            acting = false;
+            StateHasChanged();
+        });
+    }
+
+    private async Task StopRunAsync()
+    {
+        if (runId == Guid.Empty || ended) return;
+        try
+        {
+            await SimService.StopSimulationAsync(runId);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Lab run {RunId} did not stop cleanly", runId);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (subscribed) SimService.SimulationStatusChanged -= OnStatusChanged;
+        await StopRunAsync();
+    }
+}

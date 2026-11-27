@@ -1,0 +1,22 @@
+@using Consensus.Web.Services
+@inject GlossaryCatalog Glossary
+
+@* Plain text with its glossary terms linked, the same way theatre captions are. *@
+@foreach (var segment in Glossary.Current.Link(Text, Protocol))
+{
+    if (segment.Term == null)
+    {
+        @segment.Text
+    }
+    else
+    {
+        <Term Id="@segment.Term.Id">@segment.Text</Term>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string? Text { get; set; }
+
+    /// <summary>Scopes protocol-specific terms, so "view" links only in PBFT text.</summary>
+    [Parameter] public string? Protocol { get; set; }
+}

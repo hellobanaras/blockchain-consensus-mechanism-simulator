@@ -1,0 +1,12 @@
+@page "/learn/dpos"
+@using Consensus.Core.Simulation.Teaching
+
+<PageTitle>Delegated Proof of Stake · Consensus Lab</PageTitle>
+
+<div class="protocol-study" style="max-width:1100px;margin:0 auto;padding:1rem 0 3rem;">
+    <MudStack Row="true" Class="mb-5" Spacing="2">
+        <MudButton Href="/learn" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack">Learning hub</MudButton>
+        <MudButton Href="/learn/study?module=dpos" Variant="Variant.Outlined" Color="Color.Primary">Open full study path</MudButton>
+    </MudStack>
+    <StudyLesson Module='@StudyGuide.GetModule("dpos")' />
+</div>

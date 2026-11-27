@@ -1,0 +1,33 @@
+@page "/learn"
+@using Consensus.Core.Simulation.Teaching
+
+<PageTitle>Learning hub · Consensus Lab</PageTitle>
+
+<div class="learning-hub">
+    <header class="hub-hero">
+        <span class="hub-kicker">CONSENSUS ACADEMY</span>
+        <h1>Make blockchain<br /><span>make sense.</span></h1>
+        <p>Follow one transaction from a shared notebook to a shared decision. Learn with stories, move through visual explanations, and test your reasoning against the actual simulation engine.</p>
+        <div class="hub-actions"><a class="hub-primary" href="/learn/study">Start the full study guide →</a><a href="/learn/study?view=practice">Practice 40 explained MCQs</a></div>
+        <div class="hub-stats"><span><strong>8</strong> modules</span><span><strong>5</strong> protocols</span><span><strong>40</strong> exam &amp; viva questions</span><span>Learn at your pace</span></div>
+    </header>
+
+    <section class="hub-method" aria-label="How to use the learning hub">
+        <article><span>01 / UNDERSTAND</span><h2>Start with a story</h2><p>Simple explanations, worked examples, and a prediction before the answer.</p></article>
+        <article><span>02 / EXPERIMENT</span><h2>Change one thing</h2><p>Adjust a visual example, then seek through real engine events in the theatre and labs.</p></article>
+        <article><span>03 / EXPLAIN</span><h2>Defend your answer</h2><p>See why the correct option works and why every alternative fails. Save your progress locally.</p></article>
+    </section>
+
+    <div class="section-heading"><h2>Your learning path</h2><a href="/learn/glossary">Need a definition? Open the glossary ↗</a></div>
+    <div class="hub-modules">
+        @foreach (var module in StudyGuide.Modules)
+        {
+            <article class="hub-module">
+                <div class="module-top"><span class="module-number">@module.Number</span><span>@module.Level · @module.Duration</span></div>
+                <h3>@module.Title</h3><p>@module.Summary</p>
+                <div class="module-bottom"><a href="@($"/learn/study?module={module.Id}")">Study @module.ShortTitle →</a><a href="@module.LabHref">Experiment ↗</a></div>
+            </article>
+        }
+    </div>
+    <section class="hub-labs"><div><span class="hub-kicker">FROM INTUITION TO EVIDENCE</span><h2>Ready to challenge a protocol?</h2><p>Predict a fork, crash a primary, change network conditions, and explain the resulting trace. The nodes and timings are simulated; teaching examples are clearly separated from engine evidence.</p></div><div class="hub-actions"><a class="hub-primary" href="/labs">Guided labs →</a><a href="/compare">Compare protocols</a><a href="/learn/evaluate">Learning evaluation</a></div></section>
+</div>

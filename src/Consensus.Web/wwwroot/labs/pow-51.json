@@ -1,0 +1,100 @@
+{
+  "id": "pow-51",
+  "order": 2,
+  "title": "The 51% attack",
+  "protocol": "PoW",
+  "level": "Intermediate",
+  "minutes": 8,
+  "summary": "A miner with most of the hash power mines in secret, then rewrites history. See why \"settled\" in Proof of Work only ever means \"probably\".",
+  "learn": "/learn/pow",
+  "objectives": [
+    "Describe a private-chain (selfish mining) attack step by step",
+    "Explain why confirmations reduce but never remove the risk",
+    "State the honest-majority assumption behind Proof of Work"
+  ],
+  "run": {
+    "algorithm": "PoW", "nodes": 6, "byzantine": 1, "seed": 12, "latencyMs": 80, "blockMs": 1000, "rounds": 80,
+    "config": { "byzantineBehavior": "privateChain", "attackerHashShare": 0.55 }
+  },
+  "steps": [
+    {
+      "id": "secret",
+      "type": "narrate",
+      "title": "A miner with a secret",
+      "body": "One miner controls 55% of all hash power and is not playing fair. It keeps the blocks it finds to itself, building a private chain while everyone else extends the public one.",
+      "playUntil": { "kind": "BlockFound", "data": { "private": true } },
+      "explain": "{node} just mined block #{d.h} in private. Nobody else knows it exists, and the honest miners keep extending the public chain."
+    },
+    {
+      "id": "p-revert",
+      "type": "predict",
+      "title": "Predict: can settled blocks change?",
+      "body": "The public chain treats a block as settled after 3 confirmations. Can this attacker undo a settled block?",
+      "options": [
+        "No, settled blocks are permanent",
+        "Yes, because it has more than half of the hash power",
+        "Only if the network splits in two"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "release",
+      "type": "checkpoint",
+      "title": "The release",
+      "body": "Watch for the moment the attacker publishes its private chain.",
+      "watch": { "kind": "PrivateRelease" },
+      "explain": "{node} released {d.blocks} hidden blocks at once. Its chain is now longer than the public one, and every honest node follows the longest chain."
+    },
+    {
+      "id": "revert",
+      "type": "checkpoint",
+      "title": "Settled is not final",
+      "body": "Look at the ledger: honest blocks are about to be thrown away.",
+      "watch": { "kind": "Reorg", "data": { "revertedSettled": { "nonEmpty": true } } },
+      "explain": "A reorganisation replaced {d.depth} public blocks, including some that already had 3 confirmations. Any payment in them can now be spent again: a double spend.",
+      "reveal": "p-revert"
+    },
+    {
+      "id": "p-six",
+      "type": "predict",
+      "title": "Predict: wait longer",
+      "body": "Suppose everyone waits for 6 confirmations instead of 3. Against this attacker, reversals of settled blocks will…",
+      "options": [
+        "Never happen again",
+        "Happen less often",
+        "Happen more often"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "six",
+      "type": "act",
+      "title": "Raise the bar",
+      "body": "Change the policy so a block counts as settled only after 6 confirmations.",
+      "button": "Require 6 confirmations",
+      "policy": { "key": "confirmations", "value": 6 }
+    },
+    {
+      "id": "again",
+      "type": "checkpoint",
+      "title": "Watch the next release",
+      "body": "The attacker keeps trying. When it releases again, check the ledger: how many settled blocks does it revert this time?",
+      "watch": { "kind": "PrivateRelease" },
+      "explain": "{node} released {d.blocks} blocks. Waiting longer makes a reversal less likely, but an attacker with most of the hash power catches up eventually however long you wait. That is the 51% bound: Proof of Work is secure only while honest miners hold most of the hash power.",
+      "reveal": "p-six"
+    },
+    {
+      "id": "q-rests",
+      "type": "quiz",
+      "title": "What the security rests on",
+      "body": "What does Proof of Work's security ultimately rest on?",
+      "options": [
+        "Cryptographic signatures on every block",
+        "Honest miners controlling most of the hash power",
+        "The number of confirmations a merchant waits for"
+      ],
+      "answer": 1,
+      "explain": "Signatures prove who sent a transaction, and confirmations only buy probability. The longest-chain rule is safe only while the honest majority out-mines any attacker."
+    }
+  ]
+}

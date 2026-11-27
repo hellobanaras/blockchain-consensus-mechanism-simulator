@@ -1,0 +1,86 @@
+{
+  "pbft-honest": {
+    "Sha256": "614e53db3aa9551914192f10945eb2b16e3a7bc989c18e8416a0f2c162466f7f",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 1680,
+    "Events": 2360
+  },
+  "pbft-primary-crash": {
+    "Sha256": "ed22869bc167180a35ede80848c44915654240e573a72571ca5e23773204159b",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 1506,
+    "Events": 2376
+  },
+  "pbft-equivocating-primary": {
+    "Sha256": "6fcbb5a2c0aae560e28be17124c5290c16fe1bbf74e044958df890f6eb2d9a52",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 1788,
+    "Events": 2445
+  },
+  "pow-honest": {
+    "Sha256": "12f64305b44eca91a87b282f4acb29c2ad0576ecba101309655cf161ac85d532",
+    "Rounds": 20,
+    "Blocks": 21,
+    "Messages": 126,
+    "Events": 502
+  },
+  "pow-private-chain": {
+    "Sha256": "0eaeac2bae48c96dbf8e45cc9d738fcd34fc484b4b7600ba631009282f2f8124",
+    "Rounds": 20,
+    "Blocks": 31,
+    "Messages": 138,
+    "Events": 795
+  },
+  "pos-honest": {
+    "Sha256": "e75e625fd339e3bdb753fbdcfa53ff5b61016583f348d37f77c75f705e4ce18c",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 280,
+    "Events": 721
+  },
+  "pos-equivocator": {
+    "Sha256": "b5ead6257d8cfb112ea894fc89070b1b115c2391ad3b65013055c2f0312b1408",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 262,
+    "Events": 694
+  },
+  "dpos-honest": {
+    "Sha256": "cb3e990148e3d1e623750e8abbf9d3a87758edc72003e810d26cb8f403bb39ee",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 268,
+    "Events": 745
+  },
+  "dpos-skipping-witnesses": {
+    "Sha256": "899e076735095001a430802aa792ce69629abce21efe8cc63e61e8a545947a3d",
+    "Rounds": 20,
+    "Blocks": 18,
+    "Messages": 247,
+    "Events": 684
+  },
+  "poet-honest": {
+    "Sha256": "2081aebe3832ee11b1a96555aaffe951a42a49cec2693834216d20f2062fb7f0",
+    "Rounds": 20,
+    "Blocks": 20,
+    "Messages": 126,
+    "Events": 663
+  },
+  "poet-fast-timer": {
+    "Sha256": "2e50c6341d1dc802ada0e1e9af0a4831d48564ffcfe4fbbdf482c291ba1716c1",
+    "Rounds": 40,
+    "Blocks": 42,
+    "Messages": 264,
+    "Events": 1359
+  },
+  "partition-and-heal": {
+    "Sha256": "5ccfd0656f3f42976aa4581299f55c4b3a81c4a1e91060c2d3aa124c4c07c8bc",
+    "Rounds": 16,
+    "Blocks": 13,
+    "Messages": 75,
+    "Events": 349
+  }
+}

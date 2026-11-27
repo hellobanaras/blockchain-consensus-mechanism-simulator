@@ -1,0 +1,12 @@
+@page "/finality-health"
+@using Consensus.Web.Components.Shared
+
+<PageTitle>Finality &amp; observed failures · Consensus Lab</PageTitle>
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="py-6">
+    <MudText Typo="Typo.h4" GutterBottom="true">Finality &amp; observed failures</MudText>
+    <MudText Typo="Typo.body1" Class="mb-5">Inspect finality, settlement reversals and stalled progress from the selected run. The simulator models a network; it does not monitor physical network health.</MudText>
+    <ObservedSimulationAnalytics HealthFocus="true" InitialSimulationId="SimulationId" />
+</MudContainer>
+@code {
+    [SupplyParameterFromQuery(Name = "simulationId")] public Guid? SimulationId { get; set; }
+}

@@ -1,0 +1,954 @@
+@page "/simulation/{SimulationId:guid}"
+@using Consensus.Core.Entities
+@using Consensus.Core.Enums
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Repositories
+@using Consensus.Web.Services
+@using Consensus.Core.Models
+@using Microsoft.AspNetCore.Authorization
+@using System.Text.Json
+@inject AuthenticationStateProvider AuthState
+@inject IAuthorizationService Authorization
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+@inject ILogger<SimulationDashboard> Logger
+@inject ISimulationService SimService
+@inject Consensus.Web.Services.IConsensusApiClient ApiClient
+@inject INodeRepository NodeRepo
+@inject IEventLogRepository EventLogRepo
+@inject Consensus.Core.Services.IAnalyticsService Analytics
+@inject ISnackbar Snackbar
+@implements IAsyncDisposable
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+
+<PageTitle>@(simulation?.Name ?? "Simulation") · Consensus Lab</PageTitle>
+
+@*
+    Real-time Simulation Dashboard. Live rounds arrive in-process from the
+    singleton ISimulationService events; finished runs are read from the Api.
+*@
+
+<MudStack Spacing="4">
+
+    @* Header *@
+    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Start" Spacing="3">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="3">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Color="Color.Default"
+                           OnClick="GoBack" aria-label="Back" />
+            <MudStack Spacing="1">
+                <MudText Typo="Typo.h4" Class="font-weight-bold">@(simulation?.Name ?? "Loading…")</MudText>
+                @if (simulation != null)
+                {
+                    <MudStack Row="true" Spacing="2" AlignItems="AlignItems.Center">
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Filled" Color="@StatusColor(simulation.Status)">
+                            @simulation.Status
+                        </MudChip>
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary">
+                            @GetAlgorithmDisplayName(simulation.ConsensusAlgorithm)
+                        </MudChip>
+                        @if (simulation.RandomSeed.HasValue)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Default">
+                                seed: @simulation.RandomSeed
+                            </MudChip>
+                        }
+                        <MudText Typo="Typo.caption" Color="Color.Default">
+                            Started @simulation.CreatedAt.ToLocalTime().ToString("MMM dd, HH:mm:ss")
+                        </MudText>
+                    </MudStack>
+                }
+            </MudStack>
+        </MudStack>
+
+        <MudStack Row="true" Spacing="2">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Slideshow"
+                       Href="@($"/present/{SimulationId}")">
+                Present
+            </MudButton>
+            @if (simulation?.Status == SimulationStatus.Running)
+            {
+                <AuthorizeView Policy="OperatorOrHigher" Context="operatorState">
+                    <MudButton Variant="Variant.Filled" Color="Color.Error"
+                               StartIcon="@Icons.Material.Filled.StopCircle"
+                               Disabled="@isControllingSimulation"
+                               OnClick="StopSimulation">
+                        @(isControllingSimulation ? "Stopping…" : "Stop")
+                    </MudButton>
+                </AuthorizeView>
+            }
+            <MudButton Variant="Variant.Filled" Color="Color.Info"
+                       StartIcon="@Icons.Material.Filled.Download"
+                       Disabled="@isExporting"
+                       OnClick="ExportData">
+                @(isExporting ? "Exporting…" : "Export JSON")
+            </MudButton>
+        </MudStack>
+    </MudStack>
+
+    @if (simulation == null)
+    {
+        @* Loading state — replaced the spinner div with MudProgressCircular and
+           kept the messaging so anyone debugging from logs sees the same string. *@
+        <MudStack AlignItems="AlignItems.Center" Spacing="3" Class="pa-12">
+            <MudProgressCircular Color="Color.Primary" Indeterminate="true" Size="Size.Large" />
+            <MudText Typo="Typo.h6">Loading simulation dashboard…</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Default">Connecting to real-time data stream</MudText>
+        </MudStack>
+    }
+    else
+    {
+        @* Connection-status alert *@
+        <MudAlert Severity="@ConnectionSeverity()" Variant="Variant.Outlined" Dense="true" Class="my-0">
+            <MudText Typo="Typo.body2">@GetConnectionStatusText()</MudText>
+        </MudAlert>
+
+        <ConsensusTheatre @key="@($"theatre:{SimulationId}")" SimulationId="SimulationId" Title="@simulation.Name"
+                          FocusChanged="@(node => theatreFocus = node)" />
+        @if (isLive)
+        {
+            <TheatreControls @key="@($"controls:{SimulationId}")" SimulationId="SimulationId" Target="theatreFocus" />
+        }
+        <MudPaper Outlined="true" Elevation="0" Class="pa-3">
+            <MudText Typo="Typo.subtitle2">How to read this experiment</MudText>
+            <MudText Typo="Typo.body2">
+                Messages, blocks, forks and faults come from the deterministic engine trace. Timing and throughput use simulated time;
+                changing playback speed only changes how quickly you watch. Metrics describe this model and configuration.
+                @ModelBoundary()
+            </MudText>
+        </MudPaper>
+
+        @* Hero metric tiles — same fields the old Bootstrap version drove from
+           currentMetrics so the timer-driven updates still drop right in. *@
+        <MudGrid>
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Elevation="2" Class="pa-4" Style="border-left: 4px solid var(--mud-palette-primary);">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <div>
+                            <MudText Typo="Typo.h4" Class="font-weight-bold">@currentMetrics.ActiveNodes</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default">Active Nodes</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default" Class="d-block">of @currentMetrics.TotalNodes total</MudText>
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Filled.Hub" Color="Color.Primary" Size="Size.Large" />
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Elevation="2" Class="pa-4" Style="border-left: 4px solid var(--mud-palette-success);">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <div>
+                            <MudText Typo="Typo.h4" Class="font-weight-bold">@currentMetrics.BlockHeight</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default">Block Height</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default" Class="d-block">@currentMetrics.SecondsPerBlock.ToString("F2") s per block (simulated)</MudText>
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Filled.Layers" Color="Color.Success" Size="Size.Large" />
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Elevation="2" Class="pa-4" Style="border-left: 4px solid var(--mud-palette-info);">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <div>
+                            <MudText Typo="Typo.h4" Class="font-weight-bold">@currentMetrics.CurrentRound</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default">Consensus Round</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default" Class="d-block">@currentMetrics.SuccessRate.ToString("P0") of rounds produced a block</MudText>
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Filled.Loop" Color="Color.Info" Size="Size.Large" />
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" sm="6" md="3">
+                <MudPaper Elevation="2" Class="pa-4" Style="border-left: 4px solid var(--mud-palette-warning);">
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center">
+                        <div>
+                            <MudText Typo="Typo.h4" Class="font-weight-bold">@(currentMetrics.MedianCommitLatency?.ToString("F0") ?? "—")</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default">Median commit latency (ms)</MudText>
+                            <MudText Typo="Typo.caption" Color="Color.Default" Class="d-block">@currentMetrics.MessageCount messages</MudText>
+                        </div>
+                        <MudIcon Icon="@Icons.Material.Filled.Timer" Color="Color.Warning" Size="Size.Large" />
+                    </MudStack>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        @* Progress + Activity *@
+        <MudGrid>
+            <MudItem xs="12" md="8">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">
+                        <MudIcon Icon="@Icons.Material.Filled.BarChart" Class="me-2" />
+                        Simulation progress
+                    </MudText>
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" Class="mb-1">
+                        <MudText Typo="Typo.body2">Overall</MudText>
+                        <MudText Typo="Typo.body2" Class="font-weight-bold">@overallProgress%</MudText>
+                    </MudStack>
+                    <MudProgressLinear Color="@ProgressColor()" Value="@overallProgress" Class="mb-4" Size="Size.Large" />
+
+                    <MudGrid>
+                        <MudItem xs="4" Class="text-center">
+                            <MudText Typo="Typo.caption" Color="Color.Default">Wall elapsed</MudText>
+                            <MudText Typo="Typo.body1" Class="font-weight-bold">@GetElapsedTime()</MudText>
+                        </MudItem>
+                        <MudItem xs="4" Class="text-center">
+                            <MudText Typo="Typo.caption" Color="Color.Default">Simulated elapsed</MudText>
+                            <MudText Typo="Typo.body1" Class="font-weight-bold">@(currentMetrics.VirtualSeconds is { } seconds ? $"{seconds:F1} s" : "—")</MudText>
+                        </MudItem>
+                        <MudItem xs="4" Class="text-center">
+                            <MudText Typo="Typo.caption" Color="Color.Default">Round limit</MudText>
+                            <MudText Typo="Typo.body1" Class="font-weight-bold">@(simulation.MaxRounds?.ToString("N0") ?? "—")</MudText>
+                        </MudItem>
+                    </MudGrid>
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4" Style="height: 100%;">
+                    <MudText Typo="Typo.h6" Class="mb-3">
+                        <MudIcon Icon="@Icons.Material.Filled.PlayArrow" Class="me-2" />
+                        Current activity
+                    </MudText>
+                    @if (currentActivity.Any())
+                    {
+                        <MudTimeline TimelineOrientation="TimelineOrientation.Vertical" TimelinePosition="TimelinePosition.Start">
+                            @foreach (var activity in currentActivity.TakeLast(5).Reverse())
+                            {
+                                <MudTimelineItem Color="@ActivityColor(activity.Type)" Size="Size.Small" Variant="Variant.Filled">
+                                    <ItemContent>
+                                        <MudText Typo="Typo.body2">@activity.Message</MudText>
+                                        <MudText Typo="Typo.caption" Color="Color.Default">@activity.Timestamp.ToLocalTime().ToString("HH:mm:ss")</MudText>
+                                    </ItemContent>
+                                </MudTimelineItem>
+                            }
+                        </MudTimeline>
+                    }
+                    else
+                    {
+                        <MudStack AlignItems="AlignItems.Center" Class="pa-6">
+                            <MudIcon Icon="@Icons.Material.Filled.RemoveCircleOutline" Color="Color.Default" />
+                            <MudText Typo="Typo.body2" Color="Color.Default">No recent activity</MudText>
+                        </MudStack>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        @* Event log *@
+        <MudGrid>
+            <MudItem xs="12">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4">
+                    @* Header allows wrap so the title doesn't get squeezed into
+                       three lines on a narrow viewport — the four-button filter
+                       group flows under the title on tablet widths instead. *@
+                    <MudStack Row="true" Justify="Justify.SpaceBetween" AlignItems="AlignItems.Center"
+                              Class="mb-3" Style="flex-wrap: wrap; gap: .5rem;">
+                        <MudText Typo="Typo.h6" Style="white-space: nowrap; flex: 0 0 auto;">
+                            <MudIcon Icon="@Icons.Material.Filled.Terminal" Class="me-2" />
+                            Live event log
+                        </MudText>
+                        <MudButtonGroup Variant="Variant.Outlined" Size="Size.Small">
+                            <MudButton Color="@(logFilter == "all" ? Color.Primary : Color.Default)" OnClick='() => SetLogFilter("all")'>All</MudButton>
+                            <MudButton Color="@(logFilter == "consensus" ? Color.Primary : Color.Default)" OnClick='() => SetLogFilter("consensus")'>Consensus</MudButton>
+                            <MudButton Color="@(logFilter == "blocks" ? Color.Primary : Color.Default)" OnClick='() => SetLogFilter("blocks")'>Blocks</MudButton>
+                            <MudButton Color="@(logFilter == "errors" ? Color.Primary : Color.Default)" OnClick='() => SetLogFilter("errors")'>Errors</MudButton>
+                        </MudButtonGroup>
+                    </MudStack>
+                    <div id="eventLog" class="console-log" style="height: 300px; overflow-y: auto; font-family: 'JetBrains Mono', 'Menlo', monospace; font-size: 0.78rem; background: var(--mud-palette-background-grey); border-radius: 8px; padding: 0.5rem;">
+                        @foreach (var logEntry in GetFilteredLogs().TakeLast(20))
+                        {
+                            <div class="log-entry @GetLogEntryClass(logEntry.Level)">
+                                <span class="timestamp">@logEntry.Timestamp.ToString("HH:mm:ss.fff")</span>
+                                <span class="level">[@logEntry.Level]</span>
+                                <span class="message">@logEntry.Message</span>
+                            </div>
+                        }
+                    </div>
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+
+        @* Charts row — MudChart fed by the 2-second polling timer
+           (RefreshMetricsAsync → Analytics service). Re-renders on every tick
+           and on every dark-mode toggle. *@
+        <MudGrid>
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">
+                        <MudIcon Icon="@Icons.Material.Filled.ShowChart" Class="me-2" />
+                        Round duration over time (ms)
+                    </MudText>
+                    @if (_roundChartSeries.Count > 0 && _roundChartSeries[0].Data.Length > 0)
+                    {
+                        <MudChart ChartType="ChartType.Line"
+                                  ChartSeries="@_roundChartSeries"
+                                  XAxisLabels="@_roundChartLabels"
+                                  Width="100%" Height="280px" />
+                    }
+                    else
+                    {
+                        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                            <MudIcon Icon="@Icons.Material.Filled.ShowChart" Color="Color.Default" Size="Size.Large" />
+                            <MudText Typo="Typo.body2" Color="Color.Default">Waiting for round data…</MudText>
+                        </MudStack>
+                    }
+                </MudPaper>
+            </MudItem>
+            <MudItem xs="12" md="6">
+                <MudPaper Elevation="0" Outlined="true" Class="pa-4">
+                    <MudText Typo="Typo.h6" Class="mb-3">
+                        <MudIcon Icon="@Icons.Material.Filled.PieChart" Class="me-2" />
+                        Leader distribution
+                    </MudText>
+                    @if (_leaderChartData.Length > 0)
+                    {
+                        <MudChart ChartType="ChartType.Donut"
+                                  InputData="@_leaderChartData"
+                                  InputLabels="@_leaderChartLabels"
+                                  Width="280px" Height="280px" />
+                    }
+                    else
+                    {
+                        <MudStack AlignItems="AlignItems.Center" Class="pa-8">
+                            <MudIcon Icon="@Icons.Material.Filled.PieChart" Color="Color.Default" Size="Size.Large" />
+                            <MudText Typo="Typo.body2" Color="Color.Default">Waiting for proposer data…</MudText>
+                        </MudStack>
+                    }
+                </MudPaper>
+            </MudItem>
+        </MudGrid>
+    }
+</MudStack>
+
+@* MudBlazor colour-helpers for status / activity / progress / connection alert.
+   Kept inline to avoid spraying small static helpers across the @code block
+   that hosts the working backend wiring. *@
+@functions {
+    private static Color StatusColor(SimulationStatus s) => s switch
+    {
+        SimulationStatus.Running => Color.Success,
+        SimulationStatus.Completed => Color.Primary,
+        SimulationStatus.Failed => Color.Error,
+        SimulationStatus.Stopped => Color.Warning,
+        SimulationStatus.Paused => Color.Info,
+        _ => Color.Default,
+    };
+
+    private Severity ConnectionSeverity() => isLive ? Severity.Success : Severity.Info;
+
+    private Color ProgressColor()
+    {
+        if (simulation == null) return Color.Primary;
+        return simulation.Status switch
+        {
+            SimulationStatus.Completed => Color.Primary,
+            SimulationStatus.Failed => Color.Error,
+            SimulationStatus.Stopped => Color.Warning,
+            _ => Color.Success,
+        };
+    }
+
+    private static Color ActivityColor(string type) => type?.ToLowerInvariant() switch
+    {
+        "consensus" => Color.Primary,
+        "block" => Color.Success,
+        "network" => Color.Info,
+        _ => Color.Default,
+    };
+}
+
+@code {
+    [Parameter] public Guid SimulationId { get; set; }
+
+    private SimulationRun? simulation;
+    private bool isLive;
+    private int? theatreFocus;
+    private bool isControllingSimulation = false;
+
+    // MudChart inputs — refreshed by RefreshMetricsAsync every 2 s.
+    private List<MudBlazor.ChartSeries> _roundChartSeries = new();
+    private string[] _roundChartLabels = Array.Empty<string>();
+    private double[] _leaderChartData = Array.Empty<double>();
+    private string[] _leaderChartLabels = Array.Empty<string>();
+    private bool isExporting = false;
+    private string logFilter = "all";
+    private int overallProgress = 0;
+
+    // Real-time data
+    private SimulationMetrics currentMetrics = new();
+    private List<ActivityEvent> currentActivity = new();
+    private List<LogEntry> eventLogs = new();
+    private readonly CancellationTokenSource metricsCancellation = new();
+    private readonly SemaphoreSlim metricsRefresh = new(1, 1);
+    private Task? metricsTask;
+    private bool disposed;
+
+    // Data models
+    public class SimulationMetrics
+    {
+        public int ActiveNodes { get; set; }
+        public int TotalNodes { get; set; }
+        public int BlockHeight { get; set; }
+        public int CurrentRound { get; set; }
+        public double SecondsPerBlock { get; set; }
+        public double SuccessRate { get; set; }
+        public double? MedianCommitLatency { get; set; }
+        public double? VirtualSeconds { get; set; }
+        public int MessageCount { get; set; }
+    }
+
+    public class ActivityEvent
+    {
+        public DateTime Timestamp { get; set; }
+        public string Type { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+    }
+
+    public class LogEntry
+    {
+        public DateTime Timestamp { get; set; }
+        public string Level { get; set; } = string.Empty;
+        public string Message { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        SimService.SimulationStatusChanged += OnRuntimeStatusChanged;
+        SimService.RoundCompleted += OnRuntimeRoundCompleted;
+        await LoadSimulationAsync();
+        InitializeMetricsTimer();
+    }
+
+    private async Task LoadSimulationAsync()
+    {
+        try
+        {
+            // Live in-memory state first (so the page reflects writes that haven't
+            // yet flushed to DB); fall back to the Api host (the canonical READ
+            // surface — backed by Postgres) when the run has completed.
+            var live = await SimService.GetSimulationAsync(SimulationId);
+            isLive = live?.Status is SimulationStatus.Running or SimulationStatus.Paused or SimulationStatus.Ready;
+            simulation = live ?? await ApiClient.GetSimulationAsync(SimulationId);
+
+            if (simulation == null)
+            {
+                Logger.LogWarning("Simulation {SimulationId} not found in memory or DB", SimulationId);
+                return;
+            }
+
+            var nodes = (await NodeRepo.GetBySimulationRunAsync(SimulationId)).ToList();
+            currentMetrics.TotalNodes = nodes.Count > 0 ? nodes.Count : simulation.NodeCount;
+            currentMetrics.ActiveNodes = nodes.Count(n => n.Status == NodeStatus.Online);
+            if (currentMetrics.ActiveNodes == 0 && simulation.Status == SimulationStatus.Running)
+            {
+                currentMetrics.ActiveNodes = currentMetrics.TotalNodes;
+            }
+
+            overallProgress = (int)Math.Clamp(simulation.Progress * 100, 0, 100);
+
+            // Hydrate BlockHeight + CurrentRound + latency from the Api metrics
+            // endpoint on first paint so the tiles don't start at 0. Without
+            // this, the dashboard waited for the 2-second polling timer (or a
+            // SignalR SimulationUpdate) before showing any numbers, which made
+            // every completed run look broken on initial load.
+            try
+            {
+                var apiMetrics = await ApiClient.GetSimulationMetricsAsync(SimulationId);
+                if (apiMetrics != null)
+                {
+                    ApplyMetricsSnapshot(apiMetrics);
+                }
+            }
+            catch (Exception mex)
+            {
+                Logger.LogDebug(mex, "Initial metrics hydration for {Id} skipped", SimulationId);
+            }
+
+            // Round-duration line + leader-distribution donut also start empty
+            // until the 2-second polling timer ticks once. For completed sims
+            // that's a "Waiting for data…" placeholder on every fresh page
+            // load. Run RefreshMetricsAsync once now so the charts populate
+            // on first paint — same source the timer hits.
+            await RefreshMetricsAsync();
+            await HydrateEventLogFromDbAsync();
+
+            StateHasChanged();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading simulation {SimulationId}", SimulationId);
+        }
+    }
+
+    private void InitializeMetricsTimer()
+    {
+        // Rounds and status changes are pushed in-process by the runtime (see
+        // OnRuntimeRoundCompleted). The poll refreshes the charts and covers runs
+        // that finished before this page opened.
+        metricsTask = PollMetricsAsync();
+    }
+
+    private async Task PollMetricsAsync()
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(metricsCancellation.Token))
+                await InvokeAsync(RefreshMetricsAsync);
+        }
+        catch (OperationCanceledException) when (metricsCancellation.IsCancellationRequested) { }
+        catch (ObjectDisposedException) when (disposed) { }
+    }
+
+    private void OnRuntimeStatusChanged(object? sender, SimulationStatusChangedEventArgs e)
+    {
+        if (disposed || e.Simulation.Id != SimulationId) return;
+        var status = e.Simulation.Status;
+        _ = InvokeAsync(() =>
+        {
+            if (disposed) return;
+            if (simulation != null) simulation.Status = status;
+            isLive = status is SimulationStatus.Running or SimulationStatus.Paused or SimulationStatus.Ready;
+            AddActivity("consensus", $"Status → {status}");
+            AddLog("INFO", $"Simulation status changed to {status}", "consensus");
+            StateHasChanged();
+        });
+    }
+
+    private void OnRuntimeRoundCompleted(object? sender, RoundCompletedEventArgs e)
+    {
+        if (disposed || e.Simulation.Id != SimulationId) return;
+        var round = e.Round;
+        var leaderName = round.LeaderId.HasValue
+            ? e.Simulation.Nodes.FirstOrDefault(n => n.Id == round.LeaderId.Value)?.Name
+            : null;
+        var succeeded = round.Status == ConsensusRoundStatus.Completed;
+        var progress = (int)Math.Clamp(e.Simulation.Progress * 100, 0, 100);
+        var outcome = e.Trace.Outcome;
+
+        _ = InvokeAsync(() =>
+        {
+            if (disposed) return;
+            isLive = true;
+            currentMetrics.CurrentRound = (int)round.RoundNumber;
+            currentMetrics.MessageCount += outcome.Messages;
+            overallProgress = progress;
+            var message = succeeded
+                ? $"Round {round.RoundNumber}: block {outcome.Block}{(leaderName != null ? $" by {leaderName}" : "")}, {outcome.Messages} messages"
+                : $"Round {round.RoundNumber} failed{(outcome.Reason != null ? $": {outcome.Reason}" : "")}";
+            AddActivity(succeeded ? "block" : "consensus", message);
+            AddLog(succeeded ? "INFO" : "WARN", message, succeeded ? "blocks" : "consensus");
+            StateHasChanged();
+        });
+    }
+
+    private void AddActivity(string type, string message)
+    {
+        currentActivity.Add(new ActivityEvent { Timestamp = DateTime.UtcNow, Type = type, Message = message });
+        while (currentActivity.Count > 200) currentActivity.RemoveAt(0);
+    }
+
+    private void AddLog(string level, string message, string category)
+    {
+        eventLogs.Add(new LogEntry { Timestamp = DateTime.UtcNow, Level = level, Message = message, Category = category });
+        while (eventLogs.Count > 500) eventLogs.RemoveAt(0);
+    }
+
+    private async Task RefreshMetricsAsync()
+    {
+        if (disposed || !await metricsRefresh.WaitAsync(0)) return;
+        try
+        {
+            var live = await SimService.GetSimulationMetricsAsync(SimulationId);
+            isLive = live != null && simulation?.Status is SimulationStatus.Running or SimulationStatus.Paused or SimulationStatus.Ready;
+            if (live != null)
+            {
+                ApplyMetricsSnapshot(live);
+            }
+            else
+            {
+                // For completed sims the Web's in-memory ISimulationService
+                // returns null. Fall through to the Api host's DB-backed
+                // implementation so BlockHeight reflects persisted rows
+                // instead of zero.
+                var apiMetrics = await ApiClient.GetSimulationMetricsAsync(SimulationId);
+                if (apiMetrics != null)
+                {
+                    ApplyMetricsSnapshot(apiMetrics);
+                }
+                else
+                {
+                    var sim = await ApiClient.GetSimulationAsync(SimulationId);
+                    if (sim != null)
+                    {
+                        currentMetrics.BlockHeight = sim.Blocks?.Count ?? 0;
+                        currentMetrics.CurrentRound = sim.ConsensusRounds?.Count ?? 0;
+                        overallProgress = (int)Math.Clamp(sim.Progress * 100, 0, 100);
+                    }
+                }
+            }
+
+            // Pull chart data from the analytics seam (Day-1 work). Sliding
+            // window: keep the last 100 rounds on the line chart so a thousand-
+            // round sim doesn't grind MudChart re-renders.
+            try
+            {
+                var roundSeries = await Analytics.GetRoundDurationSeriesAsync(SimulationId);
+                if (roundSeries.Count == 0)
+                {
+                    // Some completed runs persist blocks but not round CompletedAt.
+                    // Derive a coarse duration series from block timestamps so the
+                    // chart isn't blank on first paint for finished sims.
+                    var timeline = await Analytics.GetBlockTimelineAsync(SimulationId);
+                    if (timeline.Count >= 2)
+                    {
+                        roundSeries = timeline
+                            .Skip(1)
+                            .Select((pt, i) => new Consensus.Core.Models.RoundDurationPoint(
+                                pt.BlockNumber,
+                                (pt.Timestamp - timeline[i].Timestamp).TotalMilliseconds))
+                            .Where(p => p.DurationMs >= 0)
+                            .ToList();
+                    }
+                }
+                if (roundSeries.Count > 100)
+                {
+                    roundSeries = roundSeries.Skip(roundSeries.Count - 100).ToList();
+                }
+                var (rSeries, rLabels) = Consensus.Web.Services.MudChartAdapter
+                    .ToRoundDurationSeries(roundSeries, "Round duration (ms)");
+                _roundChartSeries = rSeries;
+                _roundChartLabels = rLabels;
+
+                var leaders = await Analytics.GetLeaderDistributionAsync(SimulationId);
+                var (lData, lLabels) = Consensus.Web.Services.MudChartAdapter.ToPieData(leaders);
+                _leaderChartData = lData;
+                _leaderChartLabels = lLabels;
+            }
+            catch (Exception chartEx)
+            {
+                Logger.LogDebug(chartEx, "Chart-data refresh skipped for simulation {Id}", SimulationId);
+            }
+
+            if (!disposed) await InvokeAsync(StateHasChanged);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Metrics refresh failed for simulation {Id}", SimulationId);
+        }
+        finally
+        {
+            metricsRefresh.Release();
+        }
+    }
+
+    // Note: SimulationMetrics is intentionally fully-qualified — the local nested
+    // class with the same name (used for the dashboard's render-side fields) would
+    // otherwise shadow the Core model returned by ISimulationService.
+    private async Task HydrateEventLogFromDbAsync()
+    {
+        try
+        {
+            var persisted = (await EventLogRepo.GetBySimulationRunAsync(SimulationId))
+                .OrderByDescending(e => e.Timestamp)
+                .Take(100)
+                .ToList();
+
+            if (persisted.Count == 0)
+            {
+                return;
+            }
+
+            eventLogs = persisted
+                .OrderBy(e => e.Timestamp)
+                .Select(e => new LogEntry
+                {
+                    Timestamp = e.Timestamp,
+                    Level = e.Level.ToUpperInvariant(),
+                    Message = e.Message,
+                    Category = MapEventCategory(e.EventType)
+                })
+                .ToList();
+
+            if (currentActivity.Count == 0)
+            {
+                currentActivity = persisted
+                    .OrderByDescending(e => e.Timestamp)
+                    .Take(5)
+                    .Select(e => new ActivityEvent
+                    {
+                        Timestamp = e.Timestamp,
+                        Type = MapEventCategory(e.EventType),
+                        Message = e.Message
+                    })
+                    .ToList();
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogDebug(ex, "Event log hydration skipped for {Id}", SimulationId);
+        }
+    }
+
+    private static string MapEventCategory(string eventType) => eventType switch
+    {
+        var t when t.Contains("block", StringComparison.OrdinalIgnoreCase) => "blocks",
+        var t when t.Contains("round", StringComparison.OrdinalIgnoreCase) => "consensus",
+        var t when t.Contains("consensus", StringComparison.OrdinalIgnoreCase) => "consensus",
+        _ => "network"
+    };
+
+    private void ApplyMetricsSnapshot(Consensus.Core.Models.SimulationMetrics metrics)
+    {
+        currentMetrics.TotalNodes = metrics.TotalNodes;
+        currentMetrics.ActiveNodes = metrics.ActiveNodes;
+        currentMetrics.CurrentRound = metrics.ConsensusRounds;
+        currentMetrics.BlockHeight = metrics.TotalBlocks;
+        currentMetrics.MedianCommitLatency = EngineMetric(metrics, "commitLatencyP50");
+        currentMetrics.VirtualSeconds = EngineMetric(metrics, "virtualSeconds");
+        currentMetrics.MessageCount = (int)(EngineMetric(metrics, "messages") ?? currentMetrics.MessageCount);
+        currentMetrics.SecondsPerBlock = (EngineMetric(metrics, "avgBlockTimeMs") ?? 0) / 1000;
+        currentMetrics.SuccessRate = EngineMetric(metrics, "successRate") ?? 0;
+        if (simulation != null)
+        {
+            overallProgress = (int)Math.Clamp(simulation.Progress * 100, 0, 100);
+        }
+    }
+
+
+    private static double? EngineMetric(Consensus.Core.Models.SimulationMetrics metrics, string key) =>
+        metrics.Engine.TryGetValue(key, out var value) ? Consensus.Core.Simulation.Engine.EngineConfig.AsDouble(value) : null;
+
+    private async Task StopSimulation()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (!(await Authorization.AuthorizeAsync(user, "OperatorOrHigher")).Succeeded) return;
+        isControllingSimulation = true;
+        try
+        {
+            var ok = await SimService.StopSimulationAsync(SimulationId);
+            await JSRuntime.InvokeVoidAsync("showToast",
+                ok ? "Simulation stopped" : "Simulation could not be stopped (already finished?)",
+                ok ? "info" : "warning");
+            // Refresh from the Api so the dashboard reflects the new Stopped status.
+            await LoadSimulationAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to stop simulation {Id}", SimulationId);
+            await JSRuntime.InvokeVoidAsync("showToast", $"Stop failed: {ex.Message}", "error");
+        }
+        finally
+        {
+            isControllingSimulation = false;
+        }
+    }
+
+    private async Task ExportData()
+    {
+        isExporting = true;
+        try
+        {
+            // Fetch the canonical sim payload from the Api (hydrated with nodes,
+            // blocks, consensusRounds), serialize it server-side, and hand
+            // the JSON STRING (not the object) to the new downloadJsonString
+            // helper in dashboard.js.
+            //
+            // Why a pre-serialized string: Blazor's JS interop infers the
+            // shape of object arguments via reflection + System.Text.Json on
+            // every call, which is expensive for a multi-MB sim. Worse, the
+            // payload travels over the Blazor SignalR circuit as a sequence
+            // of unbounded JsonElement chunks — that's what stranded the
+            // circuit mid-export and made the next interop call (the dark-
+            // mode toggle's localStorage.setItem) race with a reconnect
+            // and surface as a Blazor error banner.
+            //
+            // A single string parameter is opaque to the interop layer,
+            // travels as one SignalR message, and Blazor doesn't try to
+            // round-trip it through JsonElement.
+            var sim = await ApiClient.GetSimulationAsync(SimulationId);
+            if (sim == null)
+            {
+                await JSRuntime.InvokeVoidAsync("showToast", "Export failed: simulation not found", "error");
+                return;
+            }
+            var json = JsonSerializer.Serialize(sim, new JsonSerializerOptions
+            {
+                WriteIndented = true,
+                ReferenceHandler = System.Text.Json.Serialization.ReferenceHandler.IgnoreCycles
+            });
+            var filename = $"simulation-{SimulationId:N}.json";
+            await JSRuntime.InvokeVoidAsync("downloadJsonString", json, filename);
+            await JSRuntime.InvokeVoidAsync("showToast", $"Downloaded {filename}", "success");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to export simulation {Id}", SimulationId);
+            try { await JSRuntime.InvokeVoidAsync("showToast", $"Export failed: {ex.Message}", "error"); }
+            catch { /* circuit may be mid-reset; toast not critical */ }
+        }
+        finally
+        {
+            isExporting = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        Navigation.NavigateTo("/simulations");
+    }
+
+    private void SetLogFilter(string filter)
+    {
+        logFilter = filter;
+        StateHasChanged();
+    }
+
+    // Helper methods
+    private List<LogEntry> GetFilteredLogs()
+    {
+        return logFilter switch
+        {
+            "consensus" => eventLogs.Where(l => l.Category == "consensus").ToList(),
+            "blocks" => eventLogs.Where(l => l.Category == "blocks").ToList(),
+            "errors" => eventLogs.Where(l => l.Level == "ERROR" || l.Level == "WARN").ToList(),
+            _ => eventLogs
+        };
+    }
+
+    private string GetStatusBadgeClass(SimulationStatus status)
+    {
+        return status switch
+        {
+            SimulationStatus.Running => "bg-success",
+            SimulationStatus.Paused => "bg-warning",
+            SimulationStatus.Completed => "bg-primary",
+            SimulationStatus.Failed => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    private string GetAlgorithmDisplayName(ConsensusAlgorithm algorithm)
+    {
+        return algorithm switch
+        {
+            ConsensusAlgorithm.ProofOfElapsedTime => "Proof of Elapsed Time (PoET)",
+            ConsensusAlgorithm.ProofOfStake => "Proof of Stake (PoS)",
+            ConsensusAlgorithm.ProofOfWork => "Proof of Work (PoW)",
+            ConsensusAlgorithm.PracticalByzantineFaultTolerance => "Practical Byzantine Fault Tolerance (pBFT)",
+            ConsensusAlgorithm.DelegatedProofOfStake => "Delegated Proof of Stake (DPoS)",
+            _ => algorithm.ToString()
+        };
+    }
+
+    private string GetConnectionStatusText() => isLive
+        ? "Live — streaming rounds straight from the simulation engine"
+        : "Not running on this server — showing the recorded run from the database";
+
+    private string ModelBoundary() => simulation?.ConsensusAlgorithm switch
+    {
+        ConsensusAlgorithm.ProofOfWork => "PoW discovery times are sampled from configured hash power; confirmation depth is probabilistic settlement, so deeper reorganizations remain possible.",
+        ConsensusAlgorithm.ProofOfStake => "PoS uses a teaching model of stake-weighted proposals, attestations and checkpoint finality; voting power is stake, not node count.",
+        ConsensusAlgorithm.DelegatedProofOfStake => "DPoS models elections and scheduled witnesses; a block becomes irreversible only after the configured producer-confirmation rule is met.",
+        ConsensusAlgorithm.ProofOfElapsedTime => "PoET models trusted wait certificates and cheating detection; this demo does not run a hardware enclave or remote attestation.",
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance => "PBFT assumes authenticated replica identities and models matching quorum votes; changing the primary restores progress only when a quorum is reachable.",
+        _ => ""
+    };
+
+    private string GetProgressBarClass()
+    {
+        return simulation?.Status switch
+        {
+            SimulationStatus.Running => "progress-bar-striped progress-bar-animated bg-success",
+            SimulationStatus.Paused => "bg-warning",
+            SimulationStatus.Completed => "bg-primary",
+            SimulationStatus.Failed => "bg-danger",
+            _ => "bg-secondary"
+        };
+    }
+
+    private string GetActivityIcon(string type)
+    {
+        return type switch
+        {
+            "consensus" => "bi-arrow-repeat",
+            "block" => "bi-layers",
+            "network" => "bi-diagram-3",
+            "error" => "bi-exclamation-triangle",
+            _ => "bi-info-circle"
+        };
+    }
+
+    private string GetLogEntryClass(string level)
+    {
+        return level switch
+        {
+            "ERROR" => "text-danger",
+            "WARN" => "text-warning",
+            "INFO" => "text-primary",
+            "DEBUG" => "text-muted",
+            _ => ""
+        };
+    }
+
+    private string GetElapsedTime()
+    {
+        if (simulation == null) return "00:00:00";
+        var end = simulation.CompletedAt ?? DateTime.UtcNow;
+        var elapsed = end - (simulation.StartedAt ?? simulation.CreatedAt);
+        return elapsed.ToString(@"hh\:mm\:ss");
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        disposed = true;
+        SimService.SimulationStatusChanged -= OnRuntimeStatusChanged;
+        SimService.RoundCompleted -= OnRuntimeRoundCompleted;
+        metricsCancellation.Cancel();
+        return ValueTask.CompletedTask;
+    }
+}
+
+<style>
+    .console-log {
+        background-color: #1e1e1e;
+        color: #d4d4d4;
+        font-family: 'Courier New', monospace;
+        font-size: 0.8rem;
+        padding: 10px;
+    }
+
+    .log-entry {
+        margin-bottom: 2px;
+        padding: 2px 0;
+    }
+
+    .log-entry .timestamp {
+        color: #608b4e;
+    }
+
+    .log-entry .level {
+        font-weight: bold;
+        margin: 0 8px;
+    }
+
+    .log-entry.text-danger .level {
+        color: #f44747;
+    }
+
+    .log-entry.text-warning .level {
+        color: #ffcc02;
+    }
+
+    .log-entry.text-primary .level {
+        color: #4fc3f7;
+    }
+
+    .log-entry.text-muted .level {
+        color: #808080;
+    }
+
+    .card-body canvas {
+        max-width: 100%;
+        height: auto;
+    }
+</style>

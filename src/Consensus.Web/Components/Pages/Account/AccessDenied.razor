@@ -1,0 +1,21 @@
+@page "/Account/AccessDenied"
+
+<PageTitle>Access denied · Consensus Lab</PageTitle>
+
+<MudStack AlignItems="AlignItems.Center" Justify="Justify.Center" Class="pa-8" Style="min-height: 70vh;">
+    <MudPaper Elevation="6" Class="pa-8 rounded-lg" Style="max-width: 520px; width: 100%;">
+        <MudStack AlignItems="AlignItems.Center" Spacing="3">
+            <MudIcon Icon="@Icons.Material.Filled.Block" Color="Color.Warning" Style="font-size: 5rem;" />
+            <MudText Typo="Typo.h5" Class="font-weight-bold">Access denied</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Default" Align="Align.Center">
+                You don't have permission to access this resource. Contact your administrator if you believe this is an error.
+            </MudText>
+            <MudStack Row="true" Spacing="2" Class="mt-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.Home" Href="/">Return home</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Default"
+                           StartIcon="@Icons.Material.Filled.Logout" Href="/Account/Logout">Sign out</MudButton>
+            </MudStack>
+        </MudStack>
+    </MudPaper>
+</MudStack>

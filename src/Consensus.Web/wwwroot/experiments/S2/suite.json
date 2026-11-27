@@ -1,0 +1,174 @@
+{
+  "schemaVersion": "1.0",
+  "experimentSuite": {
+    "id": "S2-scale",
+    "name": "Node Count Scaling Study",
+    "description": "Measure block time and throughput as node count increases from 5 to 50.",
+    "researchQuestions": [
+      "RQ1",
+      "RQ3"
+    ],
+    "hypotheses": [
+      "H1"
+    ],
+    "repetitions": 30,
+    "randomSeed": 100,
+    "warmupRounds": 5,
+    "baseSimulation": {
+      "byzantineNodeCount": 0,
+      "durationSeconds": 600,
+      "networkTopology": "FullMesh",
+      "blockTimeMs": 5000,
+      "transactionsPerBlock": 10,
+      "networkLatencyMs": 50,
+      "enableDetailedLogging": true,
+      "autoStart": true,
+      "algorithmConfiguration": {
+        "seed": 100
+      }
+    },
+    "runs": [
+      {
+        "runId": "S2-PoW-n5",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "nodeCount": 5
+        }
+      },
+      {
+        "runId": "S2-PoW-n10",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "nodeCount": 10
+        }
+      },
+      {
+        "runId": "S2-PoW-n25",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "nodeCount": 25
+        }
+      },
+      {
+        "runId": "S2-PoW-n50",
+        "protocol": "ProofOfWork",
+        "simulation": {
+          "nodeCount": 50
+        }
+      },
+      {
+        "runId": "S2-PoS-n5",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "nodeCount": 5
+        }
+      },
+      {
+        "runId": "S2-PoS-n10",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "nodeCount": 10
+        }
+      },
+      {
+        "runId": "S2-PoS-n25",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "nodeCount": 25
+        }
+      },
+      {
+        "runId": "S2-PoS-n50",
+        "protocol": "ProofOfStake",
+        "simulation": {
+          "nodeCount": 50
+        }
+      },
+      {
+        "runId": "S2-DPoS-n5",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "nodeCount": 5
+        }
+      },
+      {
+        "runId": "S2-DPoS-n10",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "nodeCount": 10
+        }
+      },
+      {
+        "runId": "S2-DPoS-n25",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "nodeCount": 25
+        }
+      },
+      {
+        "runId": "S2-DPoS-n50",
+        "protocol": "DelegatedProofOfStake",
+        "simulation": {
+          "nodeCount": 50
+        }
+      },
+      {
+        "runId": "S2-PBFT-n5",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "nodeCount": 5
+        }
+      },
+      {
+        "runId": "S2-PBFT-n10",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "nodeCount": 10
+        }
+      },
+      {
+        "runId": "S2-PBFT-n25",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "nodeCount": 25
+        }
+      },
+      {
+        "runId": "S2-PBFT-n50",
+        "protocol": "PracticalByzantineFaultTolerance",
+        "simulation": {
+          "nodeCount": 50
+        }
+      },
+      {
+        "runId": "S2-PoET-n5",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "nodeCount": 5
+        }
+      },
+      {
+        "runId": "S2-PoET-n10",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "nodeCount": 10
+        }
+      },
+      {
+        "runId": "S2-PoET-n25",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "nodeCount": 25
+        }
+      },
+      {
+        "runId": "S2-PoET-n50",
+        "protocol": "ProofOfElapsedTime",
+        "simulation": {
+          "nodeCount": 50
+        }
+      }
+    ],
+    "notes": "All listed factor levels are explicit run entries. Other inputs use the shared baseline and protocol defaults."
+  }
+}

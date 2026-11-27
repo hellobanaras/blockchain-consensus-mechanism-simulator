@@ -1,0 +1,216 @@
+@page "/learn/study"
+@using Consensus.Core.Simulation.Teaching
+@using System.Text.Json
+@inject IJSRuntime Js
+@inject NavigationManager Navigation
+@implements IAsyncDisposable
+
+<PageTitle>Study guide · Consensus Lab</PageTitle>
+
+<div class="study-guide">
+    <header class="study-hero">
+        <span class="study-kicker">CONSENSUS ACADEMY · LEARN / EXPERIMENT / EXPLAIN</span>
+        <h1>Understand the agreement.<br /><span>Then challenge it.</span></h1>
+        <p>A complete study path from a shared notebook to five consensus mechanisms. Build intuition with stories, adjust visual examples, inspect real engine traces, and practice explaining every answer.</p>
+        <div class="hero-facts"><span><strong>8</strong> guided modules</span><span><strong>5</strong> consensus protocols</span><span><strong>40</strong> explained MCQs</span></div>
+    </header>
+
+    <fieldset class="study-workspace" disabled="@(!storageReady)">
+    <div class="study-workflow" role="group" aria-label="Study guide view">
+        <button type="button" class="@(view == "study" ? "selected" : null)" aria-pressed="@(view == "study" ? "true" : "false")" @onclick='() => SetView("study")'>01 · Study &amp; explore</button>
+        <button type="button" class="@(view == "practice" ? "selected" : null)" aria-pressed="@(view == "practice" ? "true" : "false")" @onclick='() => SetView("practice")'>02 · Exam &amp; viva practice</button>
+        <a href="/learn/evaluate">03 · Learning evaluation ↗</a>
+    </div>
+
+    <section class="study-progress" aria-label="Your study progress">
+        <div><span>Modules reviewed</span><strong>@progress.ReviewedModules.Count / @StudyGuide.Modules.Count</strong></div>
+        <div><span>First submitted answers correct</span><strong>@progress.FirstCorrect / @progress.FirstAnswers.Count <small>attempted</small></strong></div>
+        <div><span>Latest answers correct</span><strong>@progress.LatestCorrect / @StudyGuide.Questions.Count</strong></div>
+        <div class="progress-controls"><span role="status">@saveStatus</span><button type="button" @onclick="ExportProgress">Export progress</button><button type="button" @onclick="() => confirmReset = !confirmReset">Reset progress</button></div>
+    </section>
+    @if (confirmReset)
+    {
+        <div class="reset-confirm" role="group" aria-label="Confirm reset"><p>Clear this browser's reviewed modules and all 40 question attempts?</p><button type="button" @onclick="ResetProgress">Clear my study progress</button><button type="button" @onclick="() => confirmReset = false">Keep progress</button></div>
+    }
+
+    @if (view == "study")
+    {
+        <div class="study-layout">
+            <nav class="module-nav" aria-label="Study modules">
+                <h2>Your learning path</h2>
+                @foreach (var module in StudyGuide.Modules)
+                {
+                    <button type="button" class="@(module.Id == activeModule.Id ? "active" : null)" @onclick="() => SelectModule(module.Id)" aria-current="@(module.Id == activeModule.Id ? "page" : null)">
+                        <span class="module-number">@(progress.ReviewedModules.Contains(module.Id) ? "✓" : module.Number)</span>
+                        <span><strong>@module.ShortTitle</strong><small>@module.Duration · @(progress.ReviewedModules.Contains(module.Id) ? "Reviewed" : module.Level)</small></span>
+                    </button>
+                }
+                <div class="path-note">Start with foundations. Predict what happens, try the control, then explain it in your own words.</div>
+                <a href="/learn/glossary">Open the glossary ↗</a>
+            </nav>
+            <div class="lesson-panel">
+                <StudyLesson Module="activeModule" @key="activeModule.Id" />
+                <footer class="lesson-footer"><button type="button" class="action-primary" @onclick="ToggleReviewed">@(progress.ReviewedModules.Contains(activeModule.Id) ? "✓ Reviewed · mark as unread" : "Mark module reviewed")</button>
+                    @if (ModuleIndex < StudyGuide.Modules.Count - 1) { <button type="button" @onclick="() => SelectModule(StudyGuide.Modules[ModuleIndex + 1].Id)">Next: @StudyGuide.Modules[ModuleIndex + 1].ShortTitle →</button> }
+                    else { <button type="button" @onclick='() => SetView("practice")'>Practice what you learned →</button> }
+                </footer>
+            </div>
+        </div>
+    }
+    else
+    {
+        <section class="practice-section" aria-labelledby="practice-heading">
+            <div class="practice-intro"><div><span class="study-kicker">RETRIEVAL PRACTICE</span><h2 id="practice-heading">Choose. Check. Explain why.</h2><p>Original exam and viva practice, covering recurring consensus concepts. These are not claimed to be a frequency-ranked bank of past exam questions. Every option has a rationale.</p></div><a href="@($"/learn/study?module={activeModule.Id}")">Return to the study guide</a></div>
+            <div class="quiz-filters">
+                <label>Topic<select aria-label="Topic" value="@quizModule" @onchange="ChangeQuizModule"><option value="all">All modules · 40 questions</option>@foreach (var module in StudyGuide.Modules) { <option value="@module.Id">@module.ShortTitle · 5 questions</option> }</select></label>
+                <label>Question set<select aria-label="Question set" value="@quizFilter" @onchange="ChangeQuizFilter"><option value="all">All questions</option><option value="unanswered">Unanswered</option><option value="review">Incorrect latest answers</option></select></label>
+                <label>Skill<select aria-label="Skill" value="@quizLevel" @onchange="ChangeQuizLevel"><option value="all">All skills</option><option value="Recall">Recall</option><option value="Apply">Apply</option><option value="Reason">Reason</option></select></label>
+                <button type="button" @onclick="ApplyFilters">Refresh question set</button>
+            </div>
+            @if (quizQuestions.Count == 0)
+            {
+                <div class="empty-practice" role="status"><h3>No questions in this set</h3><p>@(quizFilter == "review" ? "There are no incorrect latest answers in this selection. Try another topic or return to all questions." : "Change a filter to continue practicing.")</p><button type="button" @onclick="ShowAllQuestions">Show all 40 questions</button></div>
+            }
+            else
+            {
+                var question = CurrentQuestion!;
+                <article class="question-card" data-question-id="@question.Id">
+                    <div class="question-meta"><span>QUESTION @(questionIndex + 1) / @quizQuestions.Count</span><span>@StudyGuide.GetModule(question.ModuleId).ShortTitle · @question.Level</span></div>
+                    <h3 id="question-prompt">@question.Prompt</h3>
+                    <fieldset class="question-options" aria-labelledby="question-prompt">
+                        <legend class="visually-hidden">Choose one answer</legend>
+                        @for (var i = 0; i < question.Options.Count; i++)
+                        {
+                            var option = i;
+                            var correct = answered && option == question.CorrectIndex;
+                            var incorrect = answered && selectedAnswer == option && option != question.CorrectIndex;
+                            <div class="answer-option @(correct ? "correct" : incorrect ? "incorrect" : null)" data-answer-state="@(correct ? "correct" : incorrect ? "incorrect" : "neutral")">
+                                <label><input type="radio" name="study-answer" value="@option" checked="@(selectedAnswer == option)" disabled="@answered" @onchange="() => selectedAnswer = option" /><span class="option-letter">@((char)('A' + option))</span><span>@question.Options[option]</span></label>
+                                @if (answered)
+                                {
+                                    <div class="option-rationale"><strong>@(correct ? "✓ Correct answer" : incorrect ? "Your choice · incorrect" : "Why this is incorrect")</strong><p>@question.Explanations[option]</p></div>
+                                }
+                            </div>
+                        }
+                    </fieldset>
+                    <div class="answer-feedback" role="status" aria-live="polite">@answerFeedback</div>
+                    <div class="question-actions">
+                        @if (!answered) { <button type="button" class="action-primary" disabled="@(selectedAnswer == null)" @onclick="CheckAnswer">Check answer &amp; explanations</button> }
+                        else { <button type="button" @onclick="RetryQuestion">Try this question again</button> }
+                        <a href="@($"/learn/study?module={question.ModuleId}")">Review the concept ↗</a>
+                        <button type="button" @onclick="() => MoveQuestion(-1)" disabled="@(questionIndex == 0)">← Previous</button>
+                        <button type="button" @onclick="() => MoveQuestion(1)" disabled="@(questionIndex == quizQuestions.Count - 1)">Next →</button>
+                    </div>
+                    <p class="quiz-policy">First submitted answers stay in your first-attempt score. Retries update your latest-answer score. Review and scores are stored only in this browser when storage is available.</p>
+                    @if (answered) { <p class="question-source">Reference: <a href="@StudyGuide.GetModule(question.ModuleId).Sources[0].Url" target="_blank" rel="noopener noreferrer">@StudyGuide.GetModule(question.ModuleId).Sources[0].Title ↗</a>. See the module for assumptions and additional sources.</p> }
+                </article>
+                <nav class="question-map" aria-label="Question navigator">
+                    @for (var i = 0; i < quizQuestions.Count; i++)
+                    {
+                        var index = i;
+                        var q = quizQuestions[index];
+                        var status = progress.LatestAnswers.TryGetValue(q.Id, out var a) ? a == q.CorrectIndex ? "correct" : "review" : "unanswered";
+                        <button type="button" class="@(index == questionIndex ? "current" : null) @status" aria-label="@($"Question {index + 1}: {status}")" aria-current="@(index == questionIndex ? "true" : null)" @onclick="() => GoToQuestion(index)">@(index + 1)<span aria-hidden="true">@(status == "correct" ? "✓" : status == "review" ? "!" : "·")</span></button>
+                    }
+                </nav>
+                <p class="map-legend">✓ Latest answer correct · ! Review needed · · Unanswered. Filter results stay stable while you inspect an answer; refresh the set to update membership.</p>
+            }
+        </section>
+    }
+    </fieldset>
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "module")] public string? ModuleQuery { get; set; }
+    [SupplyParameterFromQuery(Name = "view")] public string? ViewQuery { get; set; }
+    private StudyModule activeModule = StudyGuide.Modules[0];
+    private StudyProgress progress = new();
+    private string view = "study", quizModule = "all", quizFilter = "all", quizLevel = "all";
+    private string saveStatus = "Loading browser progress…", answerFeedback = "";
+    private List<StudyQuestion> quizQuestions = [];
+    private int questionIndex;
+    private int? selectedAnswer;
+    private bool answered, confirmReset, disposed, storageReady;
+    private IJSObjectReference? moduleJs;
+    private string? lastQuery;
+    private int ModuleIndex => StudyGuide.Modules.ToList().FindIndex(m => m.Id == activeModule.Id);
+    private StudyQuestion? CurrentQuestion => quizQuestions.Count > 0 ? quizQuestions[questionIndex] : null;
+
+    protected override void OnParametersSet()
+    {
+        var query = $"{ModuleQuery}|{ViewQuery}";
+        if (query == lastQuery) return;
+        lastQuery = query;
+        activeModule = StudyGuide.Modules.FirstOrDefault(m => m.Id == ModuleQuery) ?? StudyGuide.Modules[0];
+        view = ViewQuery == "practice" ? "practice" : "study";
+        quizModule = view == "practice" && ModuleQuery == activeModule.Id ? activeModule.Id : "all";
+        ApplyFilters();
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            moduleJs = await Js.InvokeAsync<IJSObjectReference>("import", "./js/study-guide.js");
+            var stored = await moduleJs.InvokeAsync<string?>("load");
+            if (stored != null) progress = (JsonSerializer.Deserialize<StudyProgress>(stored) ?? new()).Sanitize();
+            saveStatus = stored == null ? "Progress stays in this browser" : "Browser progress restored";
+            ApplyFilters();
+        }
+        catch (JsonException) { progress = new(); saveStatus = "Saved data could not be read; a fresh session is ready"; }
+        catch (JSException) { saveStatus = "Browser storage unavailable · progress lasts for this visit"; }
+        storageReady = true;
+        if (!disposed) StateHasChanged();
+    }
+    private void SelectModule(string id) => Navigation.NavigateTo($"/learn/study?module={id}");
+    private void SetView(string next) => Navigation.NavigateTo(next == "practice" ? $"/learn/study?module={activeModule.Id}&view=practice" : $"/learn/study?module={activeModule.Id}");
+    private async Task ToggleReviewed() { if (!storageReady) return; if (!progress.ReviewedModules.Add(activeModule.Id)) progress.ReviewedModules.Remove(activeModule.Id); await Save(); }
+    private void ChangeQuizModule(ChangeEventArgs e) { quizModule = e.Value?.ToString() ?? "all"; ApplyFilters(); }
+    private void ChangeQuizFilter(ChangeEventArgs e) { quizFilter = e.Value?.ToString() ?? "all"; ApplyFilters(); }
+    private void ChangeQuizLevel(ChangeEventArgs e) { quizLevel = e.Value?.ToString() ?? "all"; ApplyFilters(); }
+    private void ShowAllQuestions() { quizModule = quizFilter = quizLevel = "all"; ApplyFilters(); }
+    private void ApplyFilters()
+    {
+        quizQuestions = StudyGuide.Questions.Where(q => (quizModule == "all" || q.ModuleId == quizModule)
+            && (quizLevel == "all" || q.Level == quizLevel)
+            && (quizFilter != "unanswered" || !progress.LatestAnswers.ContainsKey(q.Id))
+            && (quizFilter != "review" || progress.NeedsReview(q))).ToList();
+        GoToQuestion(0);
+    }
+    private void GoToQuestion(int index)
+    {
+        questionIndex = index;
+        selectedAnswer = null; answered = false; answerFeedback = "";
+        if (CurrentQuestion is { } q && progress.LatestAnswers.TryGetValue(q.Id, out var a))
+        {
+            selectedAnswer = a; answered = true;
+            answerFeedback = a == q.CorrectIndex ? "Your latest answer is correct. Explain the other options before moving on." : "Review your latest answer and compare all four explanations.";
+        }
+    }
+    private void MoveQuestion(int delta) => GoToQuestion(Math.Clamp(questionIndex + delta, 0, quizQuestions.Count - 1));
+    private async Task CheckAnswer()
+    {
+        if (!storageReady || answered || selectedAnswer is not { } answer || CurrentQuestion is not { } question) return;
+        progress.Record(question, answer); answered = true;
+        answerFeedback = answer == question.CorrectIndex ? "Correct. Now explain why the other three options fail." : $"The correct answer is {(char)('A' + question.CorrectIndex)}. Compare your reasoning with each explanation below.";
+        await Save();
+    }
+    private void RetryQuestion() { selectedAnswer = null; answered = false; answerFeedback = "Try again. Your first submitted answer is preserved."; }
+    private async Task Save()
+    {
+        try
+        {
+            var saved = moduleJs != null && await moduleJs.InvokeAsync<bool>("save", JsonSerializer.Serialize(progress));
+            saveStatus = saved ? "Progress saved in this browser" : "Browser storage unavailable · progress lasts for this visit";
+        }
+        catch (JSException) { saveStatus = "Browser storage unavailable · progress lasts for this visit"; }
+    }
+    private async Task ResetProgress() { progress = new(); confirmReset = false; ApplyFilters(); await Save(); }
+    private async Task ExportProgress()
+    {
+        if (moduleJs == null) { saveStatus = "Export unavailable until the browser connection is ready"; return; }
+        try { await moduleJs.InvokeVoidAsync("download", JsonSerializer.Serialize(new { exportedAt = DateTimeOffset.UtcNow, progress, firstCorrect = progress.FirstCorrect, latestCorrect = progress.LatestCorrect })); saveStatus = "Progress export downloaded"; }
+        catch (JSException) { saveStatus = "Export could not be started in this browser"; }
+    }
+    public async ValueTask DisposeAsync() { disposed = true; if (moduleJs != null) { try { await moduleJs.DisposeAsync(); } catch (JSDisconnectedException) { } } }
+}

@@ -1,0 +1,245 @@
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Models
+@using Consensus.Core.Simulation.Trace
+@using Microsoft.AspNetCore.Components.Authorization
+@inject IJSRuntime JS
+@inject ISimulationService SimService
+@inject Consensus.Web.Services.ThemeService ThemeSvc
+@inject AuthenticationStateProvider AuthState
+@inject ILogger<ConsensusTheatre> Logger
+@inject NavigationManager Navigation
+@implements IAsyncDisposable
+
+@*
+    Hosts the JS consensus theatre (wwwroot/js/theatre). Live runs stream round
+    traces and clock changes in-process from the singleton simulation service;
+    anything else replays the recorded trace fetched from the Web host's proxy,
+    or a scripted teaching trace when Scripted names one.
+*@
+<div @ref="host"></div>
+@if (startupError)
+{
+    <MudAlert Severity="Severity.Warning" Class="mt-2">
+        The simulation view could not connect. Reload to recover the latest saved or live state.
+        <MudButton OnClick="Reload" Variant="Variant.Outlined" Size="Size.Small" Class="ms-2">Reload view</MudButton>
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public Guid SimulationId { get; set; }
+    [Parameter] public string? Scripted { get; set; }
+
+    /// <summary>Replays the paged trace at this URL, e.g. a Playground run that was never persisted.</summary>
+    [Parameter] public string? TraceUrl { get; set; }
+
+    [Parameter] public bool Replay { get; set; }
+    [Parameter] public bool Presenter { get; set; }
+    [Parameter] public string? Title { get; set; }
+    [Parameter] public bool Autoplay { get; set; } = true;
+
+    /// <summary>Defers a replay's autoplay until the theatre scrolls into view.</summary>
+    [Parameter] public bool PlayWhenVisible { get; set; }
+
+    /// <summary>Lets the viewer drive a live run regardless of role, e.g. a learner's own lab run.</summary>
+    [Parameter] public bool? Control { get; set; }
+
+    [Parameter] public EventCallback<int?> FocusChanged { get; set; }
+    [Parameter] public EventCallback<TheatreMoment> Moment { get; set; }
+
+    /// <summary>Raised once the browser-side theatre exists and accepts commands.</summary>
+    [Parameter] public EventCallback Ready { get; set; }
+
+    private ElementReference host;
+    private IJSObjectReference? module;
+    private IJSObjectReference? handle;
+    private DotNetObjectReference<ConsensusTheatre>? self;
+    private bool canControl;
+    private bool subscribed;
+    private bool disposed;
+    private bool startupError;
+    private readonly Queue<(string Method, object?[] Args)> pending = new();
+    private string? sentTitle;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        canControl = Control ?? (user.IsInRole("Admin") || user.IsInRole("Operator"));
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (handle != null && Title != sentTitle) _ = SendTitle();
+    }
+
+    private Task SendTitle()
+    {
+        sentTitle = Title;
+        return Send("setTitle", Title ?? "");
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var live = Scripted == null && TraceUrl == null && !Replay && SimService.GetTheatreSnapshot(SimulationId, 1) != null;
+            if (live) Subscribe();
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/theatre/theatre.js");
+            if (disposed) return;
+            self = DotNetObjectReference.Create(this);
+            sentTitle = Title;
+            pending.Clear();
+            var snapshot = live ? SimService.GetTheatreSnapshot(SimulationId, 60) : null;
+            handle = await module.InvokeAsync<IJSObjectReference>("create", host, new
+            {
+                mode = live ? "live" : "replay",
+                theme = ThemeSvc.IsDark ? "dark" : "light",
+                presenter = Presenter,
+                exitUrl = Presenter ? $"/simulation/{SimulationId}" : null,
+                title = sentTitle,
+                canControl,
+                autoplay = PlayWhenVisible ? "visible" : (object)Autoplay,
+                data = snapshot == null ? null : TraceJson.Serialize(snapshot),
+                snapshotUrl = live ? $"api/simulations/{SimulationId}/theatre?rounds=60" : null,
+                traceUrl = TraceUrl ?? (Scripted != null
+                    ? $"learn/traces/{Uri.EscapeDataString(Scripted)}"
+                    : $"api/simulations/{SimulationId}/trace")
+            }, self);
+            while (pending.TryDequeue(out var update)) await Send(update.Method, update.Args);
+            ThemeSvc.Changed += OnThemeChanged;
+            OnThemeChanged();
+            if (Title != sentTitle) await SendTitle();
+            await Ready.InvokeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Theatre failed to start for {SimulationId}", SimulationId);
+            startupError = true;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void Reload() => Navigation.NavigateTo(Navigation.Uri, forceLoad: true);
+
+    /// <summary>Selects a node in the theatre, e.g. as a fault target chosen elsewhere.</summary>
+    public Task FocusAsync(int? node) => Send("focus", node ?? -1);
+
+    /// <summary>Pauses on the event a declarative spec names (kind, nth, delta, phase, data, outcome).</summary>
+    public Task JumpAsync(object spec) => Send("jump", spec);
+
+    /// <summary>
+    /// Raises <see cref="Moment"/> once, when the playhead passes the next event matching the spec
+    /// after <paramref name="after"/> (a previous moment), or after the playhead when omitted.
+    /// </summary>
+    public Task WatchAsync(string id, object spec, TheatreMoment? after = null) =>
+        Send("watch", id, spec, after == null ? null : new { t = after.T, r = after.R });
+
+    public Task UnwatchAsync(string id) => Send("unwatch", id);
+
+    public Task SeekAsync(double t) => Send("seek", t);
+
+    /// <summary>Plays or pauses the playhead; in a live run this drives the run itself.</summary>
+    public Task PlayAsync() => Send("play");
+
+    public Task PauseAsync() => Send("pause");
+
+    [JSInvokable]
+    public Task OnTheatreMoment(string id, TheatreMoment moment) => Moment.InvokeAsync(moment with { Id = id });
+
+    [JSInvokable]
+    public async Task OnTheatreCommand(string command, double value)
+    {
+        if (!canControl) return;
+        switch (command)
+        {
+            case "pause": await SimService.PauseSimulationAsync(SimulationId); break;
+            case "resume": await SimService.ResumeSimulationAsync(SimulationId); break;
+            case "step": await SimService.StepSimulationAsync(SimulationId); break;
+            case "rate": await SimService.SetPlaybackAsync(SimulationId, value, null, null); break;
+            case "autoPace": await SimService.SetPlaybackAsync(SimulationId, null, value != 0, null); break;
+            case "batch": await SimService.SetPlaybackAsync(SimulationId, null, null, value != 0); break;
+        }
+    }
+
+    [JSInvokable]
+    public Task OnTheatreFocus(int node) => FocusChanged.InvokeAsync(node < 0 ? null : node);
+
+    private void Subscribe()
+    {
+        SimService.RoundCompleted += OnRoundCompleted;
+        SimService.ClockChanged += OnClockChanged;
+        SimService.SimulationStatusChanged += OnStatusChanged;
+        subscribed = true;
+    }
+
+    private void OnRoundCompleted(object? sender, RoundCompletedEventArgs e)
+    {
+        if (e.Simulation.Id == SimulationId) _ = Send("pushRound", TraceJson.Serialize(e.Trace));
+    }
+
+    private void OnClockChanged(object? sender, ClockChangedEventArgs e)
+    {
+        if (e.SimulationId == SimulationId) _ = Send("clock", TraceJson.Serialize(e.Clock));
+    }
+
+    private void OnStatusChanged(object? sender, SimulationStatusChangedEventArgs e)
+    {
+        if (e.Simulation.Id == SimulationId) _ = Send("status", e.Simulation.Status.ToString());
+    }
+
+    private void OnThemeChanged() => _ = Send("setTheme", ThemeSvc.IsDark ? "dark" : "light");
+
+    // Every call goes through the circuit's synchronization context in arrival order,
+    // so a round's trace always reaches the browser before the clock that plays it.
+    private Task Send(string method, params object?[] args) => InvokeAsync(async () =>
+    {
+        if (disposed) return;
+        if (handle == null)
+        {
+            if (method is "pushRound" or "clock" or "status") pending.Enqueue((method, args));
+            return;
+        }
+        try
+        {
+            await handle.InvokeVoidAsync(method, args);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Theatre update {Method} failed for {SimulationId}", method, SimulationId);
+            startupError = true;
+            StateHasChanged();
+        }
+    });
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        pending.Clear();
+        if (subscribed)
+        {
+            SimService.RoundCompleted -= OnRoundCompleted;
+            SimService.ClockChanged -= OnClockChanged;
+            SimService.SimulationStatusChanged -= OnStatusChanged;
+        }
+        ThemeSvc.Changed -= OnThemeChanged;
+        try
+        {
+            if (handle != null)
+            {
+                await handle.InvokeVoidAsync("dispose");
+                await handle.DisposeAsync();
+            }
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+        }
+        self?.Dispose();
+    }
+}

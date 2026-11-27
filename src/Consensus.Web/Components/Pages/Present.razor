@@ -1,0 +1,22 @@
+@page "/present/{SimulationId:guid}"
+@layout Consensus.Web.Components.Layout.TheatreLayout
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+@inject Consensus.Core.Interfaces.ISimulationService SimService
+@inject Consensus.Web.Services.IConsensusApiClient ApiClient
+
+<PageTitle>@(name ?? "Present") · Consensus Lab</PageTitle>
+
+@* Projector view: the theatre fills the screen with presenter-sized captions. Press P for full screen. *@
+<ConsensusTheatre SimulationId="SimulationId" Presenter="true" Title="@name" />
+
+@code {
+    [Parameter] public Guid SimulationId { get; set; }
+
+    private string? name;
+
+    protected override async Task OnInitializedAsync()
+    {
+        name = (await SimService.GetSimulationAsync(SimulationId))?.Name
+               ?? (await ApiClient.GetSimulationAsync(SimulationId))?.Name;
+    }
+}

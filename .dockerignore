@@ -1,0 +1,34 @@
+# Avoid copying build artefacts and developer-only files into the build context.
+**/bin
+**/obj
+**/.vs
+**/.vscode
+**/.idea
+**/*.user
+**/*.suo
+**/node_modules
+
+# Source-control and CI metadata
+.git
+.gitignore
+.github
+
+# Tests run outside the runtime image.
+tests
+
+# Large thesis / spec assets — not needed inside the container image.
+mtech
+docs/experiments/results
+docs/presentation/assets
+
+# Misc
+.DS_Store
+**/*.log
+**/logs
+
+# Credentials and locally prepared academic materials
+.env
+.env.*
+.claude
+docs/thesis
+tmp

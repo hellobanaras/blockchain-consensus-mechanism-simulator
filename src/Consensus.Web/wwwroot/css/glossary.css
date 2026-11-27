@@ -1,0 +1,78 @@
+/* Glossary terms and their shared tooltip (wwwroot/js/glossary.js). */
+
+.term {
+    border-radius: 2px;
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-thickness: 1.5px;
+    text-decoration-color: color-mix(in srgb, currentColor 55%, transparent);
+    text-underline-offset: .22em;
+    cursor: help;
+}
+
+.term:hover,
+.term[aria-describedby] {
+    background: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+    text-decoration-color: currentColor;
+}
+
+.term:focus-visible { outline: 2px solid var(--mud-palette-primary); outline-offset: 2px; }
+
+.gl-tip {
+    position: fixed;
+    z-index: 2000;
+    max-width: min(340px, calc(100vw - 16px));
+    padding: .7rem .85rem .75rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 10px;
+    background: var(--mud-palette-surface);
+    box-shadow: 0 10px 30px rgb(0 0 0 / .18), 0 2px 6px rgb(0 0 0 / .08);
+    color: var(--mud-palette-text-primary);
+    font-family: var(--mud-typography-default-family, inherit);
+    font-size: .9rem;
+    font-weight: 400;
+    line-height: 1.5;
+    letter-spacing: normal;
+    text-align: left;
+    text-transform: none;
+}
+
+.gl-tip[hidden] { display: none; }
+
+.gl-tip::after {
+    content: "";
+    position: absolute;
+    left: calc(var(--arrow, 50%) - 6px);
+    width: 10px;
+    height: 10px;
+    border: 1px solid var(--mud-palette-lines-default);
+    background: var(--mud-palette-surface);
+    transform: rotate(45deg);
+}
+
+.gl-tip[data-side="above"]::after { bottom: -6px; border-top: 0; border-left: 0; }
+.gl-tip[data-side="below"]::after { top: -6px; border-right: 0; border-bottom: 0; }
+
+.gl-tip-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; margin-bottom: .25rem; }
+.gl-tip-term { font-size: .98rem; font-weight: 800; }
+
+.gl-tip-topic {
+    font-size: .7rem;
+    font-weight: 800;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--mud-palette-text-secondary);
+}
+
+.gl-tip-short { margin: 0 0 .45rem; }
+.gl-tip-more { font-size: .82rem; font-weight: 700; color: var(--mud-palette-primary); text-decoration: none; }
+.gl-tip-more:hover { text-decoration: underline; }
+
+@media (prefers-reduced-motion: no-preference) {
+    .gl-tip:not([hidden]) { animation: gl-in .14s ease-out; }
+}
+
+@keyframes gl-in {
+    from { opacity: 0; transform: translateY(4px); }
+}

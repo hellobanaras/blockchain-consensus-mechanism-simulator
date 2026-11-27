@@ -1,0 +1,545 @@
+@page "/labs/hash-chain"
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Web.Services
+@inject LabProgressStore Progress
+@implements IDisposable
+
+<PageTitle>Build a hash chain · Labs · Consensus Lab</PageTitle>
+
+@*
+    L0: hashing, mining and tamper-evidence on three blocks, before any consensus. All
+    hashing is real SHA-256 on the server; the mining animation replays real attempts.
+*@
+<div class="hc-page">
+    <nav class="hc-crumbs" aria-label="Breadcrumb">
+        <a href="/labs">Labs</a><span aria-hidden="true">/</span><span>Build a hash chain</span>
+    </nav>
+
+    <div class="lab-run" data-ready="@(ready ? "true" : "false")">
+        @if (!started)
+        {
+            <header class="li-head">
+                <h1>Build a hash chain</h1>
+                <span class="li-chip">Foundations</span>
+                <span class="li-chip">Beginner</span>
+                <span class="li-chip">6 min</span>
+            </header>
+            <section class="lab-intro">
+                <div class="li-main">
+                    <p class="li-summary">
+                        Before nodes can agree on a chain, the chain has to be worth agreeing on.
+                        <Term Id="mining">Mine</Term> three blocks by hand, then tamper with one and watch
+                        every link after it break.
+                    </p>
+                    <h2 class="li-h">By the end you can</h2>
+                    <ul class="li-objectives">
+                        <li>Explain why a hash works as a fingerprint of the data</li>
+                        <li>Say what mining is and why a difficulty target makes it expensive</li>
+                        <li>Explain why changing an old block means redoing the work for every block after it</li>
+                    </ul>
+                    <h2 class="li-h">The plan</h2>
+                    <ol class="li-plan">
+                        @foreach (var step in Steps)
+                        {
+                            var (stepIcon, stepLabel) = Describe(step.Type);
+                            <li data-type="@step.Type"><MudIcon Icon="@stepIcon" Size="Size.Small" /><span class="li-plan-type">@stepLabel</span>@step.Title</li>
+                        }
+                    </ol>
+                    <p class="li-note">No account needed: everything runs on this page. The hashes are real SHA-256.</p>
+                </div>
+                <aside class="li-side">
+                    <dl class="li-facts">
+                        <div><dt>Hash function</dt><dd>SHA-256</dd></div>
+                        <div><dt>Blocks</dt><dd>3</dd></div>
+                        <div><dt>Target</dt><dd>3 leading zeros</dd></div>
+                        <div><dt>Length</dt><dd>@Steps.Length steps · about 6 min</dd></div>
+                    </dl>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true"
+                               StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="!ready" OnClick="Start">@(ready ? "Start the lab" : "Connecting…")</MudButton>
+                    <MudButton Href="/learn/pow" Variant="Variant.Text" Color="Color.Primary" FullWidth="true">Read about Proof of Work</MudButton>
+                </aside>
+            </section>
+        }
+        else
+        {
+            <section class="lab-coach hc-coach" data-type="@(Done ? "done" : Step.Type)">
+                <ol class="lc-rail" aria-label="Progress: step @(Math.Min(index + 1, Steps.Length)) of @Steps.Length">
+                    @for (var i = 0; i < Steps.Length; i++)
+                    {
+                        <li class="@(Done || i < index ? "past" : i == index ? "now" : null)" title="@Steps[i].Title"></li>
+                    }
+                </ol>
+                @if (Done)
+                {
+                    <div class="lc-card" @key="-1">
+                        <div class="lc-main">
+                            <span class="lc-kicker"><MudIcon Icon="@Icons.Material.Rounded.EmojiEvents" Size="Size.Small" />Lab complete</span>
+                            <h2 class="lc-title">@(correct == Gradable ? "Every call was right." : "You built a chain and broke it.")</h2>
+                            <p class="lc-body">
+                                You got @correct of @Gradable predictions and questions right. Free play is on: edit any
+                                block, mine any block, and try a harder target.
+                            </p>
+                            <div class="hc-difficulty" role="group" aria-label="Difficulty">
+                                <span>Leading zeros</span>
+                                @foreach (var d in new[] { 2, 3, 4, 5 })
+                                {
+                                    var level = d;
+                                    <button type="button" class="@(chain.Difficulty == level ? "on" : null)" aria-pressed="@(chain.Difficulty == level ? "true" : "false")"
+                                            disabled="@(mining != null)" @onclick="() => SetDifficulty(level)">@level</button>
+                                }
+                                <span class="hc-expect">about @chain.ExpectedTries.ToString("N0") tries per block</span>
+                            </div>
+                        </div>
+                        <div class="lc-actions">
+                            <MudButton Href="/labs/pow-forks" Variant="Variant.Filled" Color="Color.Primary"
+                                       EndIcon="@Icons.Material.Rounded.ArrowForward">Next: Forks and orphans</MudButton>
+                            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Rounded.Replay" Disabled="mining != null" OnClick="Start">Do it again</MudButton>
+                        </div>
+                    </div>
+                }
+                else
+                {
+                    var (icon, label) = Describe(Step.Type);
+                    <div class="lc-card" @key="index">
+                        <div class="lc-main" aria-live="polite">
+                            <span class="lc-kicker"><MudIcon Icon="@icon" Size="Size.Small" />Step @(index + 1) of @Steps.Length · @label</span>
+                            <h2 class="lc-title">@Step.Title</h2>
+                            @if (!(Step.Type == "act" && Met))
+                            {
+                                <p class="lc-body"><GlossaryText Text="@Step.Body" Protocol="PoW" /></p>
+                            }
+                            @if (Step.Type is "predict" or "quiz")
+                            {
+                                <fieldset class="lc-options" disabled="@answered">
+                                    <legend class="lc-sr">@Step.Title</legend>
+                                    @for (var i = 0; i < Step.Options!.Length; i++)
+                                    {
+                                        var option = i;
+                                        <label class="lc-option @OptionClass(option)">
+                                            <input type="radio" name="@($"hc-{index}")" checked="@(choice == option)" @onchange="() => choice = option" />
+                                            <span class="lc-letter">@((char)('A' + option))</span>
+                                            <span>@Step.Options[option]</span>
+                                        </label>
+                                    }
+                                </fieldset>
+                            }
+                            @if (Step.Type == "act" && Met)
+                            {
+                                <p class="lc-explain"><GlossaryText Text="@Explanation" Protocol="PoW" /></p>
+                            }
+                            @if (Step.Type == "quiz" && answered)
+                            {
+                                var right = choice == Step.Answer;
+                                <p class="lc-verdict @(right ? "right" : "wrong")">
+                                    <MudIcon Icon="@(right ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Cancel)" Size="Size.Small" />
+                                    <strong>@(right ? "Correct." : "Not quite.")</strong>
+                                    <span><GlossaryText Text="@Step.Explain" Protocol="PoW" /></span>
+                                </p>
+                            }
+                            @if (Step.Type == "act" && Met && Step.Reveal is { } reveal && predictions.TryGetValue(reveal, out var picked))
+                            {
+                                var predicted = Steps.First(s => s.Id == reveal);
+                                var held = picked == predicted.Answer;
+                                <p class="lc-verdict @(held ? "right" : "wrong")">
+                                    <MudIcon Icon="@(held ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Cancel)" Size="Size.Small" />
+                                    <strong>@(held ? "Your prediction held." : "Not what you predicted.")</strong>
+                                    <span>You said “@predicted.Options![picked]”.</span>
+                                    @if (!held)
+                                    {
+                                        <span>What happened: “@predicted.Options[predicted.Answer]”.</span>
+                                    }
+                                </p>
+                            }
+                        </div>
+                        <div class="lc-actions">
+                            @switch (Step.Type)
+                            {
+                                case "predict":
+                                    <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" Disabled="choice == null" OnClick="LockIn">Lock in my prediction</MudButton>
+                                    break;
+                                case "quiz" when !answered:
+                                    <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" Disabled="choice == null" OnClick="Check">Check my answer</MudButton>
+                                    break;
+                                case "act" when !Met:
+                                    <span class="lc-wait"><span class="lc-pulse" aria-hidden="true"></span>@Waiting</span>
+                                    break;
+                                default:
+                                    <MudButton Class="lc-go" Variant="Variant.Filled" Color="Color.Primary" OnClick="Continue"
+                                               EndIcon="@(index == Steps.Length - 1 ? Icons.Material.Rounded.Flag : Icons.Material.Rounded.ArrowForward)">
+                                        @(index == Steps.Length - 1 ? "Finish the lab" : "Continue")
+                                    </MudButton>
+                                    break;
+                            }
+                        </div>
+                    </div>
+                }
+            </section>
+
+            <section class="hc-stage" aria-label="The chain">
+                <div class="hc-target">
+                    @if (ShowValidity)
+                    {
+                        <span>Valid blocks have a hash starting with <code>@(new string('0', chain.Difficulty))</code></span>
+                    }
+                    else
+                    {
+                        <span>Each hash is a SHA-256 fingerprint of the block's number, prev, data and nonce</span>
+                    }
+                </div>
+                <div class="hc-chain">
+                    @for (var i = 0; i < Visible; i++)
+                    {
+                        var block = chain.Blocks[i];
+                        var valid = chain.IsValid(block);
+                        var shown = mining == block ? miningHash : block.Hash;
+                        if (i > 0)
+                        {
+                            var linked = chain.IsValid(chain.Blocks[i - 1]) || !ShowValidity;
+                            <div class="hc-link @(linked ? "ok" : "broken")" style="--i: @i" aria-hidden="true"><span></span><span></span></div>
+                        }
+                        <article class="@BlockClass(block, valid)" style="--i: @i" @key="block.Number" aria-label="Block @block.Number">
+                            <header class="hc-head">
+                                <span class="hc-num">Block #@block.Number</span>
+                                @if (ShowValidity && mining != block)
+                                {
+                                    <span class="hc-state">
+                                        <MudIcon Icon="@(valid ? Icons.Material.Rounded.CheckCircle : Icons.Material.Rounded.Cancel)" Size="Size.Small" />@(valid ? "valid" : "invalid")
+                                    </span>
+                                }
+                                else if (mining == block)
+                                {
+                                    <span class="hc-state mining">mining…</span>
+                                }
+                            </header>
+                            <label class="hc-field">
+                                <span class="hc-label">Data</span>
+                                <input class="hc-input" value="@block.Data" disabled="@(!CanEdit(block))" spellcheck="false"
+                                       @oninput="e => Edit(block, e.Value?.ToString() ?? string.Empty)" />
+                            </label>
+                            <div class="hc-field">
+                                <span class="hc-label">Nonce</span>
+                                <span class="hc-nonce">@((mining == block ? miningNonce : block.Nonce).ToString("N0"))</span>
+                            </div>
+                            <div class="hc-field">
+                                <span class="hc-label">Prev @(i == 0 ? "(genesis)" : $"= hash of #{i}")</span>
+                                <code class="hc-hex hc-prev"><span class="hc-row">@block.Prev[..32]</span><span class="hc-row">@block.Prev[32..]</span></code>
+                            </div>
+                            <div class="hc-field">
+                                <span class="hc-label">Hash</span>
+                                <code class="hc-hex">@HashText(block.Number, shown, valid && mining != block)</code>
+                            </div>
+                            <footer class="hc-foot">
+                                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Rounded.Hardware"
+                                           Disabled="!CanMine(block)" OnClick="() => MineAsync(block)" Class="@(CanMine(block) && !valid ? "hc-cue" : null)">Mine</MudButton>
+                                @if (mining == block)
+                                {
+                                    <span class="hc-meter" style="--p: @(Math.Min(1, miningNonce / chain.ExpectedTries).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))"><span></span></span>
+                                }
+                                else if (tries.TryGetValue(block.Number, out var took))
+                                {
+                                    <span class="hc-took">@took.ToString("N0") tries</span>
+                                }
+                            </footer>
+                        </article>
+                    }
+                </div>
+            </section>
+        }
+    </div>
+</div>
+
+@code {
+    private sealed record ChainStep(string Id, string Type, string Title, string Body, string[]? Options = null, int Answer = -1,
+        string? Explain = null, string? Reveal = null);
+
+    private static readonly ChainStep[] Steps =
+    [
+        new("fingerprint", "act", "A fingerprint for data",
+            "Block 1 records a payment. Its hash is a 64-character fingerprint of everything in the block, computed with SHA-256. Edit the data, even by one character, and watch the fingerprint."),
+        new("p-tries", "predict", "Predict: how much work?",
+            "Block 1 is back to its original payment. From now on a block only counts if its hash starts with 000, and the only way to get there is to change the nonce, a counter inside the block, and hash again. About how many tries will that take?",
+            ["About 10", "About 4,000", "About a million"], 1),
+        new("mine", "act", "Mine block 1",
+            "Press Mine on block 1. The computer tries nonce 0, 1, 2 and so on until the hash starts with 000.", Reveal: "p-tries"),
+        new("link", "act", "Chain the blocks together",
+            "Blocks 2 and 3 store the hash of the block before them in their Prev field. That is what makes it a chain. Mine both of them."),
+        new("p-tamper", "predict", "Predict: rewriting history",
+            "Suppose someone edits block 1 so that Alice pays Bob 500 instead of 5. Which blocks become invalid?",
+            ["Only block 1", "Blocks 1, 2 and 3", "None: the data is not part of the hash"], 1),
+        new("tamper", "act", "Rewrite history",
+            "Change the amount in block 1's data, for example from 5 to 500.", Reveal: "p-tamper"),
+        new("remine", "act", "Cover your tracks",
+            "Make the chain valid again: re-mine blocks 1, 2 and 3, in that order."),
+        new("q-why", "quiz", "Why the chain breaks",
+            "Why does editing an old block force re-mining every block after it?",
+            ["Each block contains the hash of the block before it", "Every block is encrypted with the same key", "The network deletes blocks that are edited"], 0,
+            "The Prev field ties each block to the exact contents of the one before it, so a change anywhere ripples forward through every later hash."),
+        new("q-cost", "quiz", "The cost of one more zero",
+            "With four leading zeros instead of three, about how many tries does mining one block take?",
+            ["About 4,000", "About 65,000", "About 16"], 1,
+            "Each extra zero multiplies the work by 16: 16 × 16 × 16 × 16 = 65,536. Bitcoin tunes its difficulty the same way to keep blocks about ten minutes apart.")
+    ];
+
+    private static readonly string[] Payments = ["Alice pays Bob 5", "Bob pays Carol 2", "Carol pays Dan 1"];
+    private static readonly int Gradable = Steps.Count(s => s.Type is "predict" or "quiz");
+
+    private HashChainModel chain = new(Payments);
+    private readonly Dictionary<int, long> tries = new();
+    private readonly Dictionary<int, (string Before, string Shown, bool Flip)> views = new();
+    private readonly Dictionary<int, (string Kind, int Token)> flashes = new();
+    private readonly Dictionary<string, int> predictions = new();
+    private readonly CancellationTokenSource lifetime = new();
+    private bool started;
+    private bool ready;
+    private int index;
+    private int? choice;
+    private bool answered;
+    private int correct;
+    private bool saved;
+    private string originalHash = "";
+    private string minedData = "";
+    private long remineTries;
+    private ChainBlock? mining;
+    private long miningNonce;
+    private string miningHash = "";
+    private int flashToken;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        ready = true;
+        StateHasChanged();
+    }
+
+    private bool Done => index >= Steps.Length;
+    private ChainStep Step => Steps[index];
+    private static int IndexOf(string id) => Array.FindIndex(Steps, s => s.Id == id);
+    private bool ShowValidity => Done || index >= IndexOf("p-tries");
+    private int Visible => Done || index >= IndexOf("link") ? 3 : 1;
+
+    private bool Met => Step.Id switch
+    {
+        "fingerprint" => chain.Blocks[0].Hash != originalHash,
+        "mine" => chain.IsValid(chain.Blocks[0]),
+        "link" => chain.IsValid(chain.Blocks[1]) && chain.IsValid(chain.Blocks[2]),
+        "tamper" => chain.Blocks[0].Data != minedData && !chain.IsValid(chain.Blocks[0]),
+        "remine" => chain.Blocks.All(chain.IsValid),
+        _ => true
+    };
+
+    private string Waiting => mining != null ? $"Trying nonces on block {mining.Number}…" : Step.Id switch
+    {
+        "fingerprint" or "tamper" => "Waiting for you to edit block 1…",
+        "mine" => "Waiting for you to mine block 1…",
+        "link" => "Waiting for blocks 2 and 3…",
+        _ => "Waiting for a valid chain…"
+    };
+
+    private string? Explanation => Step.Id switch
+    {
+        "fingerprint" => $"That edit changed {Differs(originalHash, chain.Blocks[0].Hash)} of the 64 characters. You cannot steer a hash towards a value you want: change the input in any way and the fingerprint changes beyond recognition.",
+        "mine" => $"Found nonce {chain.Blocks[0].Nonce:N0} after {tries.GetValueOrDefault(1):N0} tries. On average it takes 16 × 16 × 16 = 4,096, because each hex character has 16 possible values and the first three must all be 0.",
+        "link" => "All three blocks are valid, and each Prev matches the hash of the block before it. The fingerprints now run through the whole chain.",
+        "tamper" => "Block 1's hash changed, so block 2's Prev changed, so block 2's hash changed too, and the same again for block 3. One edit broke every block after it.",
+        "remine" => $"That took {remineTries:N0} more tries. To rewrite history an attacker must redo the work for the edited block and every block after it, faster than honest miners keep adding new ones. Winning that race is the 51% attack.",
+        _ => null
+    };
+
+    private static (string Icon, string Label) Describe(string type) => type switch
+    {
+        "predict" => (Icons.Material.Rounded.Psychology, "Predict"),
+        "act" => (Icons.Material.Rounded.TouchApp, "Your move"),
+        _ => (Icons.Material.Rounded.Quiz, "Quiz")
+    };
+
+    private static int Differs(string a, string b) => a.Zip(b).Count(p => p.First != p.Second);
+
+    private bool CanEdit(ChainBlock block) => mining == null && (Done || (block.Number == 1 && Step.Id is "fingerprint" or "tamper"));
+
+    private bool CanMine(ChainBlock block) => mining == null && (Done || Step.Id switch
+    {
+        "mine" => block.Number == 1,
+        "link" => block.Number > 1,
+        "remine" => true,
+        _ => false
+    });
+
+    private string BlockClass(ChainBlock block, bool valid)
+    {
+        var classes = "hc-block";
+        if (ShowValidity && mining != block) classes += valid ? " valid" : " invalid";
+        if (mining == block) classes += " mining";
+        if (flashes.TryGetValue(block.Number, out var flash)) classes += $" {flash.Kind}";
+        return classes;
+    }
+
+    private string? OptionClass(int option)
+    {
+        if (Step.Type == "quiz" && answered)
+            return option == Step.Answer ? "right" : choice == option ? "wrong" : "dim";
+        return choice == option ? "picked" : null;
+    }
+
+    private RenderFragment HashText(int number, string hash, bool valid) => __builder =>
+    {
+        var view = Track(number, hash);
+        for (var row = 0; row < hash.Length; row += 32)
+        {
+            <span class="hc-row">
+                @for (var i = row; i < Math.Min(row + 32, hash.Length); i++)
+                {
+                    var zone = ShowValidity && i < chain.Difficulty ? valid ? "z ok" : "z" : null;
+                    var changed = view.Before.Length == hash.Length && view.Before[i] != hash[i] ? view.Flip ? "chg-a" : "chg-b" : null;
+                    var css = zone == null ? changed : changed == null ? zone : $"{zone} {changed}";
+                    <span class="@css">@hash[i]</span>
+                }
+            </span>
+        }
+    };
+
+    private (string Before, string Shown, bool Flip) Track(int number, string hash)
+    {
+        if (!views.TryGetValue(number, out var view)) return views[number] = (hash, hash, false);
+        if (view.Shown == hash) return view;
+        return views[number] = (view.Shown, hash, !view.Flip);
+    }
+
+    private void Start()
+    {
+        chain = new HashChainModel(Payments);
+        originalHash = chain.Blocks[0].Hash;
+        tries.Clear();
+        views.Clear();
+        flashes.Clear();
+        predictions.Clear();
+        index = 0;
+        correct = 0;
+        saved = false;
+        remineTries = 0;
+        choice = null;
+        answered = false;
+        started = true;
+    }
+
+    private void Edit(ChainBlock block, string value)
+    {
+        if (!CanEdit(block)) return;
+        var before = chain.Blocks.Select(chain.IsValid).ToArray();
+        block.Data = value;
+        chain.Recompute();
+        if (!ShowValidity) return;
+        for (var i = 0; i < chain.Blocks.Count; i++)
+            if (before[i] && !chain.IsValid(chain.Blocks[i])) Flash(chain.Blocks[i], "broke");
+    }
+
+    private async Task MineAsync(ChainBlock block)
+    {
+        if (!CanMine(block)) return;
+        chain.Recompute();
+        mining = block;
+        miningNonce = 0;
+        miningHash = block.Hash;
+        var token = lifetime.Token;
+        try
+        {
+            var model = chain;
+            var (nonce, took) = await Task.Run(() => model.Mine(block, token), token);
+            const int frames = 36;
+            for (var f = 1; f < frames; f++)
+            {
+                var eased = 1 - Math.Pow(1 - f / (double)frames, 3);
+                miningNonce = (long)Math.Floor(nonce * eased);
+                miningHash = HashChainModel.Hash(block.Number, block.Prev, block.Data, miningNonce);
+                StateHasChanged();
+                await Task.Delay(33, token);
+            }
+            var before = chain.Blocks.Select(chain.IsValid).ToArray();
+            block.Nonce = nonce;
+            chain.Recompute();
+            tries[block.Number] = took;
+            if (!Done && Step.Id == "remine") remineTries += took;
+            mining = null;
+            Flash(block, "found");
+            for (var i = 0; i < chain.Blocks.Count; i++)
+                if (chain.Blocks[i] != block && before[i] && !chain.IsValid(chain.Blocks[i])) Flash(chain.Blocks[i], "broke");
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        finally
+        {
+            mining = null;
+        }
+    }
+
+    private void Flash(ChainBlock block, string kind)
+    {
+        var token = ++flashToken;
+        flashes[block.Number] = (kind, token);
+        _ = ClearFlash(block.Number, token);
+    }
+
+    private async Task ClearFlash(int number, int token)
+    {
+        try
+        {
+            await Task.Delay(1400, lifetime.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        if (flashes.TryGetValue(number, out var flash) && flash.Token == token)
+        {
+            flashes.Remove(number);
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private void SetDifficulty(int level)
+    {
+        chain.Difficulty = level;
+        tries.Clear();
+    }
+
+    private void LockIn()
+    {
+        if (choice is not { } picked) return;
+        predictions[Step.Id] = picked;
+        if (picked == Step.Answer) correct++;
+        Continue();
+    }
+
+    private void Check()
+    {
+        if (Done || answered || choice is not { } picked) return;
+        answered = true;
+        if (picked == Step.Answer) correct++;
+    }
+
+    private void Continue()
+    {
+        if (!Done && Step.Id == "fingerprint")
+        {
+            chain.Blocks[0].Data = Payments[0];
+            chain.Recompute();
+        }
+        index++;
+        choice = null;
+        answered = false;
+        if (Done)
+        {
+            _ = SaveAsync();
+            return;
+        }
+        if (Step.Id == "tamper") minedData = chain.Blocks[0].Data;
+    }
+
+    private async Task SaveAsync()
+    {
+        if (saved) return;
+        saved = await Progress.SaveAsync("hash-chain", new LabProgress(correct, Gradable, DateTimeOffset.UtcNow));
+    }
+
+    public void Dispose() => lifetime.Cancel();
+}

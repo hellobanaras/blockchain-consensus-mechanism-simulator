@@ -1,0 +1,55 @@
+{
+  "schemaVersion": "3.0",
+  "suiteId": "S3-latency-stress",
+  "engineVersion": "theatre-1",
+  "suiteSha256": "17837bf8719a754b03a348e892b3c1a81365e945e178d2db8ec83f4902710b25",
+  "coreSourceSha256": "9cb958e135b84261b7a103352ac3b68fa2b49ae2c2ac395ac03155233f4abe5e",
+  "runCount": 600,
+  "configurations": 20,
+  "repetitionsByConfiguration": {
+    "S3-PoW-lat50": 30,
+    "S3-PoW-lat200": 30,
+    "S3-PoW-lat500": 30,
+    "S3-PoW-lat1000": 30,
+    "S3-PoS-lat50": 30,
+    "S3-PoS-lat200": 30,
+    "S3-PoS-lat500": 30,
+    "S3-PoS-lat1000": 30,
+    "S3-DPoS-lat50": 30,
+    "S3-DPoS-lat200": 30,
+    "S3-DPoS-lat500": 30,
+    "S3-DPoS-lat1000": 30,
+    "S3-PBFT-lat50": 30,
+    "S3-PBFT-lat200": 30,
+    "S3-PBFT-lat500": 30,
+    "S3-PBFT-lat1000": 30,
+    "S3-PoET-lat50": 30,
+    "S3-PoET-lat200": 30,
+    "S3-PoET-lat500": 30,
+    "S3-PoET-lat1000": 30
+  },
+  "warmup": {
+    "requestedRounds": 5,
+    "excludedRounds": 0,
+    "policy": "initial rounds included; no steady-state claim"
+  },
+  "confidenceIntervals": "Two-sided 95% Student-t intervals for seed-level sample means; approximate critical values for df \u003E 30.",
+  "artifacts": [
+    "summary.csv",
+    "statistics.csv",
+    "runs.csv",
+    "runs.json",
+    "suite.json",
+    "environment.json"
+  ],
+  "notes": [
+    "Each repetition uses base seed \u002B zero-based repetition index; the exported repetition number is one-based.",
+    "Metrics cover the complete run, including initial rounds. No warmup exclusion is implemented for cumulative chain/finality metrics.",
+    "durationSeconds is converted to a round budget using configured block time; actual virtual elapsed time may differ by protocol.",
+    "Averages of per-run p95 values are not pooled p95 values. statistics.csv reports Student-t intervals over independent seed repetitions, not individual rounds.",
+    "Latency/finality and per-block metrics with no successful observation are omitted, not encoded as zero; raw counts and failed-round fractions remain recorded.",
+    "The suite runner executes the explicit runs array. Scheduled partition and healing timestamps are observed at round boundaries.",
+    "S7 consensusRoundCadenceMs is a consensus cadence proxy. It excludes client training, collection, transport of model updates, aggregation, and accuracy; declaredFlParticipants is configuration only.",
+    "Payload fields modelUpdateSizeKb, roundsPerSimulation, aggregationStrategy, localEpochs and learningRate are not implemented by this workload. No FL performance hypothesis is established."
+  ]
+}

@@ -1,0 +1,131 @@
+@page "/suitability"
+@using Consensus.Core.Analytics
+@inject IWebHostEnvironment Env
+
+<PageTitle>Protocol suitability (RQ5) · Consensus Lab</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="py-6">
+    <MudText Typo="Typo.h4" GutterBottom="true">Compare protocol trade-offs</MudText>
+    <MudText Typo="Typo.body1" Class="mb-4">
+        Explore how your priorities change a weighted ranking of measured simulator results.
+        This transparent teaching heuristic is not a validated recommendation for a production network.
+    </MudText>
+    <MudSelect T="SuitabilityPreset" Label="Use case preset" Value="preset" ValueChanged="OnPresetChanged" Class="mb-4" Style="max-width:360px">
+        <MudSelectItem Value="SuitabilityPreset.HighThroughputLedger">High-throughput ledger</MudSelectItem>
+        <MudSelectItem Value="SuitabilityPreset.PermissionedBft">Permissioned BFT priorities</MudSelectItem>
+        <MudSelectItem Value="SuitabilityPreset.FlCoordination">FL workload: consensus comparison</MudSelectItem>
+    </MudSelect>
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        Source: @Dataset suite, deterministic virtual-time runs. Scores compare only the protocols in this dataset.
+        They do not prove security, deployment suitability, real transaction capacity, or an ML model's accuracy.
+        The BFT preset weights performance; it does not test fault requirements or filter candidates for BFT guarantees.
+    </MudAlert>
+    @if (preset == SuitabilityPreset.FlCoordination)
+    {
+        <MudAlert Severity="Severity.Warning" Class="mb-4">
+            S7 currently measures consensus block cadence with a participant-count label. It does not measure
+            update collection, model aggregation, or FL coordination overhead. That proxy is excluded from scoring;
+            the remaining ranking compares consensus behavior only. FL suitability remains unvalidated.
+        </MudAlert>
+    }
+    @if (_error != null)
+    {
+        <MudAlert Severity="Severity.Warning">@_error</MudAlert>
+    }
+    else if (_scores.Count > 0)
+    {
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Available evidence covers @(_scores[0].EvidenceCoverage.ToString("P0")) of this preset's intended weight.
+            An axis missing for any candidate is excluded for every candidate; remaining weights sum to 100%.
+            Higher throughput and success are better; lower finality lag and messages are better.
+            Each measured axis uses min–max normalization (0–1); equal values receive equal scores.
+        </MudText>
+        @if (_scores.Any(s => s.Total.HasValue))
+        {
+            <MudChart ChartType="ChartType.Bar" ChartSeries="@_chartSeries" XAxisLabels="@_labels"
+                      Width="100%" Height="360px" ChartOptions="@_chartOptions" />
+        }
+        <MudSimpleTable Dense="true" Class="mt-4">
+            <thead><tr><th>Protocol</th><th>Weighted score</th><th>Throughput</th><th>Finality</th><th>Success</th><th>Messages</th><th>FL coordination</th></tr></thead>
+            <tbody>
+            @foreach (var score in _scores)
+            {
+                <tr>
+                    <th scope="row">@ShortProtocol(score.Protocol)</th>
+                    <td>@Format(score.Total)</td>
+                    @foreach (var axis in score.Axes)
+                    {
+                        <td>@Format(axis.Normalized)</td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+        <MudText Typo="Typo.h6" Class="mt-6 mb-2">Weights and measured inputs</MudText>
+        <MudSimpleTable Dense="true">
+            <thead><tr><th>Measure</th><th>Intended weight</th><th>Effective weight</th>@foreach (var s in _scores) { <th>@ShortProtocol(s.Protocol)</th> }</tr></thead>
+            <tbody>
+            @for (var i = 0; i < _scores[0].Axes.Count; i++)
+            {
+                var axisIndex = i;
+                var axis = _scores[0].Axes[axisIndex];
+                <tr>
+                    <th scope="row">@AxisLabel(axis.Key)</th>
+                    <td>@axis.Weight.ToString("P0")</td>
+                    <td>@axis.EffectiveWeight.ToString("P1")</td>
+                    @foreach (var score in _scores) { <td>@Format(score.Axes[axisIndex].RawValue)</td> }
+                </tr>
+            }
+            </tbody>
+        </MudSimpleTable>
+        <MudText Typo="Typo.body2" Class="mt-3">“Unavailable” means unmeasured or unusable evidence. Zero finality lag without observed finalization is unavailable. Inspect the exported per-seed results before making a research claim.</MudText>
+        <MudStack Row="true" Class="mt-3 flex-wrap" Spacing="2">
+            <MudLink Href="@($"/experiments/{Dataset}/summary.csv")">Summary CSV</MudLink>
+            <MudLink Href="@($"/experiments/{Dataset}/runs.csv")">Per-seed results</MudLink>
+            <MudLink Href="@($"/experiments/{Dataset}/manifest.json")">Experiment assumptions</MudLink>
+            <MudLink Href="/experiments/analysis/ranking-sensitivity.csv">Weight and candidate sensitivity</MudLink>
+            <MudLink Href="/experiments/FL/comparison.png">Measured FedAvg workload plot</MudLink>
+            <MudLink Href="/experiments/FL/workload.csv">FedAvg round observations</MudLink>
+        </MudStack>
+    }
+</MudContainer>
+
+@code {
+    SuitabilityPreset preset = SuitabilityPreset.HighThroughputLedger;
+    string Dataset => preset == SuitabilityPreset.FlCoordination ? "S7" : "S1";
+    string? _error;
+    IReadOnlyList<SuitabilityScore> _scores = Array.Empty<SuitabilityScore>();
+    List<ChartSeries> _chartSeries = new();
+    string[] _labels = Array.Empty<string>();
+    ChartOptions _chartOptions = new() { YAxisTicks = 5, MaxNumYAxisTicks = 5, YAxisFormat = "0.##" };
+    protected override void OnInitialized() => Reload();
+    void OnPresetChanged(SuitabilityPreset value) { preset = value; Reload(); }
+    void Reload()
+    {
+        try
+        {
+            var path = Path.Combine(Env.WebRootPath, "experiments", Dataset, "summary.csv");
+            _scores = ProtocolSuitability.ScoreFromCsvRows(ProtocolSuitability.ParseSummaryCsv(File.ReadAllText(path)), preset);
+            _error = _scores.Count == 0 ? "This experiment has no protocol results yet." : null;
+            _labels = _scores.Where(s => s.Total.HasValue).Select(s => ShortProtocol(s.Protocol)).ToArray();
+            _chartSeries = [new ChartSeries { Name = "Weighted comparison", Data = _scores.Where(s => s.Total.HasValue).Select(s => s.Total!.Value).ToArray() }];
+        }
+        catch (Exception ex) when (ex is IOException or FormatException or Microsoft.VisualBasic.FileIO.MalformedLineException)
+        {
+            _error = "Experiment results are unavailable or invalid. Regenerate the evidence with scripts/run-experiments.sh.";
+            _scores = Array.Empty<SuitabilityScore>();
+        }
+    }
+    static string Format(double? value) => value?.ToString("0.###") ?? "Unavailable";
+    static string AxisLabel(string key) => key switch
+    {
+        "throughput" => "Throughput (simulated tx/s)", "finality" => "Finality lag p95 (ms)",
+        "success" => "Successful round fraction", "messages" => "Messages per block",
+        "flCoordination" => "Measured FL coordination (ms)", _ => key
+    };
+    static string ShortProtocol(string name) => name switch
+    {
+        "ProofOfWork" => "PoW", "ProofOfStake" => "PoS", "DelegatedProofOfStake" => "DPoS",
+        "PracticalByzantineFaultTolerance" => "PBFT", "ProofOfElapsedTime" => "PoET", _ => name
+    };
+}

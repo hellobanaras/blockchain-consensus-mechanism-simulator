@@ -1,0 +1,72 @@
+{
+  "id": "partition-pbft",
+  "order": 8,
+  "title": "Partition on PBFT",
+  "protocol": "PBFT",
+  "level": "Advanced",
+  "minutes": 8,
+  "summary": "The same network split on PBFT: neither half holds a quorum, so commits stop while safety is preserved.",
+  "learn": "/learn/pbft",
+  "objectives": [
+    "See PBFT stall when no quorum can form",
+    "Contrast partition behaviour with PoW",
+    "State why BFT prefers safety over liveness under split"
+  ],
+  "run": {
+    "algorithm": "PBFT",
+    "nodes": 7,
+    "seed": 21,
+    "latencyMs": 50,
+    "blockMs": 1000,
+    "rounds": 80,
+    "faults": [
+      { "type": "NetworkPartition", "triggerAtSeconds": 8, "durationSeconds": 25, "affectedNodeFraction": 0.5 }
+    ]
+  },
+  "steps": [
+    {
+      "id": "commit",
+      "type": "narrate",
+      "title": "A normal commit",
+      "body": "Seven replicas, f = 2. Watch one block commit through prepare and commit phases before the scheduled partition at 8 s.",
+      "playUntil": { "kind": "Commit" },
+      "explain": "{node} committed this block with a quorum of 2f + 1 = 5."
+    },
+    {
+      "id": "p-halt",
+      "type": "predict",
+      "title": "Predict: split the network",
+      "body": "At 8 s the network splits so neither side has 2f + 1 = 5 replicas that can all talk. What happens?",
+      "options": [
+        "Both halves commit different blocks",
+        "Commits stop — no quorum on either side",
+        "The primary commits alone"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "split",
+      "type": "checkpoint",
+      "title": "Partition applied",
+      "body": "Watch the stage split and messages drop at the boundary.",
+      "watch": { "kind": "FaultApplied", "data": { "type": "NetworkPartition" } },
+      "explain": "The network is split for 25 s. Replicas on each side only talk to their half.",
+      "reveal": "p-halt"
+    },
+    {
+      "id": "stall",
+      "type": "checkpoint",
+      "title": "View change under stress",
+      "body": "With no cross-partition delivery, backups time out and vote for a new view.",
+      "watch": { "kind": "ViewChange", "minRound": 2 },
+      "explain": "Replica {node} moved to view {d.to}. Without a quorum across the split, commits still cannot finish."
+    },
+    {
+      "id": "compare",
+      "type": "narrate",
+      "title": "Side by side",
+      "body": "Open Compare with the partition scenario to watch PoW fork while PBFT halts on one clock.",
+      "href": "/compare?scenario=partition"
+    }
+  ]
+}

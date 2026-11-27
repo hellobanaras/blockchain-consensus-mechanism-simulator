@@ -1,0 +1,136 @@
+@using Consensus.Core.Enums
+@using Consensus.Core.Simulation.Teaching
+@inject IJSRuntime JS
+@inject Consensus.Web.Services.ThemeService ThemeSvc
+@inject ILogger<CompareTheatre> Logger
+@implements IAsyncDisposable
+
+@*
+    Hosts wwwroot/js/compare.js: one compact theatre per protocol on a shared clock. Each
+    theatre fetches its run from /compare/traces; the page learns the shared playhead
+    through TimeChanged so its metrics table follows the animation.
+*@
+<div @ref="host"></div>
+
+@code {
+    [Parameter, EditorRequired] public ComparisonSetup Setup { get; set; } = ComparisonSetup.Default;
+
+    /// <summary>The shared playhead in virtual milliseconds, at most four times a second while playing.</summary>
+    [Parameter] public EventCallback<double> TimeChanged { get; set; }
+
+    private ElementReference host;
+    private IJSObjectReference? module;
+    private IJSObjectReference? handle;
+    private DotNetObjectReference<CompareTheatre>? self;
+    private string? shown;
+    private bool subscribed;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shown == Setup.Key) return;
+        shown = Setup.Key;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/compare.js");
+            self ??= DotNetObjectReference.Create(this);
+            await DisposeHandle();
+            handle = await module.InvokeAsync<IJSObjectReference>("create", host, Options(), self);
+            if (!subscribed)
+            {
+                ThemeSvc.Changed += OnThemeChanged;
+                subscribed = true;
+            }
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Compare failed to start for {Key}", Setup.Key);
+        }
+    }
+
+    private object Options() => new
+    {
+        theme = ThemeSvc.IsDark ? "dark" : "light",
+        autoplay = true,
+        runs = Setup.Protocols.Select(algorithm => new
+        {
+            protocol = ComparisonSetup.ShortName(algorithm),
+            title = Family(algorithm),
+            traceUrl = $"compare/traces/{Uri.EscapeDataString(Setup.Key)}/{ComparisonSetup.ShortName(algorithm)}"
+        }),
+        fault = Setup.FaultLabel is { } label
+            ? new { at = Setup.FaultAtSeconds * 1000, until = (Setup.FaultAtSeconds + Setup.FaultSeconds) * 1000, label }
+            : null
+    };
+
+    public static string Family(ConsensusAlgorithm algorithm) => algorithm switch
+    {
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance => "Three-phase voting",
+        ConsensusAlgorithm.ProofOfWork => "Mining race",
+        ConsensusAlgorithm.ProofOfStake => "Stake-weighted slots",
+        ConsensusAlgorithm.DelegatedProofOfStake => "Elected witnesses",
+        ConsensusAlgorithm.ProofOfElapsedTime => "Trusted wait timers",
+        _ => algorithm.ToString()
+    };
+
+    public static string Accent(ConsensusAlgorithm algorithm) => algorithm switch
+    {
+        ConsensusAlgorithm.ProofOfWork => "#C98A04",
+        ConsensusAlgorithm.ProofOfStake => "#7556D8",
+        ConsensusAlgorithm.DelegatedProofOfStake => "#C93D7E",
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance => "#2D74DA",
+        ConsensusAlgorithm.ProofOfElapsedTime => "#138F87",
+        _ => "#5B6B7F"
+    };
+
+    /// <summary>Plays the current runs again from the start.</summary>
+    public async Task RestartAsync()
+    {
+        await Send("seek", 0);
+        await Send("play");
+    }
+
+    [JSInvokable]
+    public Task OnCompareTime(double t) => TimeChanged.InvokeAsync(t);
+
+    private void OnThemeChanged() => _ = Send("setTheme", ThemeSvc.IsDark ? "dark" : "light");
+
+    private Task Send(string method, params object?[] args) => InvokeAsync(async () =>
+    {
+        if (handle == null || disposed) return;
+        try
+        {
+            await handle.InvokeVoidAsync(method, args);
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+        }
+    });
+
+    private async Task DisposeHandle()
+    {
+        if (handle == null) return;
+        var old = handle;
+        handle = null;
+        await old.InvokeVoidAsync("dispose");
+        await old.DisposeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (subscribed) ThemeSvc.Changed -= OnThemeChanged;
+        try
+        {
+            await DisposeHandle();
+            if (module != null) await module.DisposeAsync();
+        }
+        catch (Exception ex) when (ex is JSDisconnectedException or TaskCanceledException or ObjectDisposedException)
+        {
+        }
+        self?.Dispose();
+    }
+}

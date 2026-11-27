@@ -1,0 +1,710 @@
+@page "/playground"
+@using System.Globalization
+@using System.Text.Json
+@using Consensus.Core.Enums
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Models
+@using Consensus.Core.Simulation
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Core.Simulation.Trace
+@using Consensus.Web.Components.Learning
+@using Consensus.Web.Components.Theatre
+@inject NavigationManager Nav
+@inject Consensus.Web.Services.BenchTraceService Bench
+@inject ISimulationService Simulations
+@inject IJSRuntime JS
+@inject ILogger<ProtocolPlayground> Logger
+
+<PageTitle>Playground · Consensus Lab</PageTitle>
+
+<div class="bench-page" data-ready="@Pressed(interactive)" data-setup="@setup.Key"
+     data-requested-setup="@Key" data-requested-reference="@Vs" inert="@(!interactive)">
+    <header class="pg-head">
+        <span class="pg-kicker">Lab bench</span>
+        <h1>Playground</h1>
+        <p>
+            Change one thing and measure what it does. Every number here comes from a real run of the engine on
+            this seed, next to a reference run on the same network. Replay the run in the theatre, or start it live.
+        </p>
+    </header>
+
+    <div class="pg-protocols" role="group" aria-label="Protocol">
+        @foreach (var algorithm in Protocols)
+        {
+            <button type="button" class="pg-protocol" style="--p: @CompareTheatre.Accent(algorithm)"
+                    aria-pressed="@Pressed(algorithm == setup.Protocol)" @onclick="() => Go(BenchSetup.Default(algorithm), null)">
+                <strong>@ComparisonSetup.ShortName(algorithm)</strong>
+                <span>@CompareTheatre.Family(algorithm)</span>
+            </button>
+        }
+    </div>
+
+    <section class="pg-presets" aria-labelledby="pg-presets-title">
+        <h2 id="pg-presets-title">Try an experiment</h2>
+        <div class="pg-preset-list">
+            @foreach (var preset in BenchSetup.Presets.Where(p => p.Setup.Protocol == setup.Protocol))
+            {
+                <button type="button" class="pg-preset" style="--p: @CompareTheatre.Accent(setup.Protocol)"
+                        aria-pressed="@Pressed(preset == shown?.Match && shown.Setup.Key == setup.Key)" @onclick="() => Go(preset.Setup, null)">
+                    <strong>@preset.Title</strong>
+                    <span>@preset.LookFor</span>
+                </button>
+            }
+        </div>
+        @if (saved.Count > 0)
+        {
+            <div class="pg-saved" role="group" aria-label="Your saved setups">
+                <span class="pg-label">Your setups</span>
+                @foreach (var item in saved)
+                {
+                    <span class="pg-saved-item">
+                        <a href="@Link(item.Setup, item.Vs)"><b>@item.Setup.Split('~')[0]</b> @item.Name</a>
+                        <button type="button" aria-label="@($"Forget {item.Name}")" title="Forget" @onclick="() => Forget(item)">×</button>
+                    </span>
+                }
+            </div>
+        }
+    </section>
+
+    <div class="pg-bench">
+        <form class="pg-setup" @onsubmit="Apply">
+            <fieldset>
+                <legend>Network</legend>
+                <div class="pg-grid">
+                    <label class="pg-field">
+                        <span class="pg-label">Nodes</span>
+                        <input type="number" min="@BenchSetup.MinNodes(setup.Protocol)" max="@BenchSetup.MaxNodes" step="1"
+                               @bind="nodes" @bind:after="Apply" />
+                    </label>
+                    <label class="pg-field">
+                        <span class="pg-label">Topology</span>
+                        <select @bind="topology" @bind:after="Apply">
+                            @foreach (var t in BenchSetup.Topologies)
+                            {
+                                <option value="@t">@TopologyName(t)</option>
+                            }
+                        </select>
+                    </label>
+                    <label class="pg-field">
+                        <span class="pg-label">Link latency</span>
+                        <span class="pg-unit">
+                            <input type="number" min="@BenchSetup.MinLatency" max="@BenchSetup.MaxLatency" step="5" @bind="latency" @bind:after="Apply" />
+                            <span>ms</span>
+                        </span>
+                    </label>
+                    <label class="pg-field">
+                        <span class="pg-label">@(interval?.Label ?? "Block interval")</span>
+                        <span class="pg-unit">
+                            <input type="number" min="@BenchSetup.MinBlock" max="@BenchSetup.MaxBlock" step="50" @bind="block" @bind:after="Apply" />
+                            <span>ms</span>
+                        </span>
+                    </label>
+                    <label class="pg-field">
+                        <span class="pg-label">Rounds</span>
+                        <input type="number" min="@BenchSetup.MinRounds" max="@BenchSetup.MaxRounds" step="1" @bind="rounds" @bind:after="Apply" />
+                    </label>
+                    <div class="pg-field">
+                        <label class="pg-label" for="pg-seed">Seed</label>
+                        <span class="pg-unit">
+                            <input id="pg-seed" type="number" min="0" max="@BenchSetup.MaxSeed" step="1" @bind="seed" @bind:after="Apply" />
+                            <button type="button" class="pg-icon" title="Draw a new seed" aria-label="Draw a new seed" @onclick="NewSeed">⟳</button>
+                        </span>
+                    </div>
+                </div>
+                @if (interval != null)
+                {
+                    <p class="pg-help"><GlossaryText Text="@interval.Help" Protocol="@setup.ShortName" /></p>
+                }
+            </fieldset>
+
+            <fieldset>
+                <legend>Adversary</legend>
+                <div class="pg-grid">
+                    <label class="pg-field">
+                        <span class="pg-label">Byzantine nodes</span>
+                        <input type="number" min="0" max="@CreateSimulationRequest.MaxByzantine(setup.Protocol, nodes, lab)" step="1"
+                               @bind="byzantine" @bind:after="Apply" />
+                    </label>
+                    <label class="pg-field">
+                        <span class="pg-label">Behaviour</span>
+                        <select @bind="behavior" @bind:after="Apply" disabled="@(byzantine == 0)">
+                            @foreach (var b in behaviors)
+                            {
+                                <option value="@b">@BehaviorName(b)</option>
+                            }
+                        </select>
+                    </label>
+                    @if (setup.Protocol == ConsensusAlgorithm.ProofOfWork)
+                    {
+                        <label class="pg-field">
+                            <span class="pg-label">Attacker hash power</span>
+                            <span class="pg-unit">
+                                <input type="number" min="5" max="90" step="5" placeholder="as drawn" disabled="@(byzantine == 0)"
+                                       @bind="share" @bind:after="Apply" />
+                                <span>%</span>
+                            </span>
+                        </label>
+                    }
+                </div>
+                @if (byzantine > 0 && BenchSetup.DescribeBehavior(setup.Protocol, behavior ?? behaviors[0]) is { } note)
+                {
+                    <p class="pg-help"><GlossaryText Text="@note" Protocol="@setup.ShortName" /></p>
+                }
+                <p class="pg-help"><GlossaryText Text="@BoundHint" Protocol="@setup.ShortName" /></p>
+                <label class="pg-check">
+                    <input type="checkbox" @bind="lab" @bind:after="Apply" />
+                    <span><strong>Lab mode</strong>: allow more Byzantine nodes than the protocol tolerates, to see what breaks.</span>
+                </label>
+            </fieldset>
+
+            <fieldset>
+                <legend>Fault</legend>
+                <label class="pg-field">
+                    <span class="pg-label">Scenario</span>
+                    <select @bind="fault" @bind:after="Apply">
+                        @foreach (var s in ComparisonSetup.Scenarios)
+                        {
+                            <option value="@s.Id">@s.Title</option>
+                        }
+                    </select>
+                </label>
+                <p class="pg-help">@setup.DescribeFault()</p>
+            </fieldset>
+
+            <fieldset>
+                <legend>Policies</legend>
+                @foreach (var d in policyDescriptors)
+                {
+                    var value = Value(d);
+                    var changed = setup.Policies.ContainsKey(d.Key);
+                    <div class="pg-policy" data-changed="@Pressed(changed)">
+                        <label class="pg-policy-head" for="@($"pg-{d.Key}")">
+                            <span>@d.Label</span>
+                            <output>@Number(value)@Unit(d)</output>
+                        </label>
+                        <div class="pg-policy-inputs">
+                            <input id="@($"pg-{d.Key}")" type="range" min="@Number(d.Min)" max="@Number(d.Max)" step="@Number(d.Step)"
+                                   value="@Number(value)" @onchange="e => SetPolicy(d, e.Value)" />
+                            <input type="number" aria-label="@d.Label" min="@Number(d.Min)" max="@Number(d.Max)" step="any"
+                                   value="@Number(value)" @onchange="e => SetPolicy(d, e.Value)" />
+                        </div>
+                        <p class="pg-help"><GlossaryText Text="@d.Help" Protocol="@setup.ShortName" /></p>
+                        @if (changed)
+                        {
+                            <button type="button" class="pg-link" @onclick="() => SetPolicy(d, null)">Reset to @Number(d.Value)@Unit(d)</button>
+                        }
+                    </div>
+                }
+            </fieldset>
+
+            <button type="button" class="pg-link" @onclick="() => Go(BenchSetup.Default(setup.Protocol), null)">Start over with the defaults</button>
+        </form>
+
+        <div class="pg-results">
+            @if (errors.Count > 0)
+            {
+                <div class="pg-errors" role="alert">
+                    <strong>This setup cannot run</strong>
+                    <ul>
+                        @foreach (var error in errors)
+                        {
+                            <li>@error</li>
+                        }
+                    </ul>
+                </div>
+            }
+            else if (shown != null)
+            {
+                @if (shown.Match is { } match)
+                {
+                    <aside class="pg-lookfor" style="--p: @CompareTheatre.Accent(shown.Setup.Protocol)">
+                        <span class="pg-label">What to look for</span>
+                        <p><GlossaryText Text="@match.LookFor" Protocol="@shown.Setup.ShortName" /></p>
+                        @if (match.Setup.Seed != shown.Setup.Seed)
+                        {
+                            <p class="pg-note">Written for seed @match.Setup.Seed. This run uses seed @shown.Setup.Seed, so the outcome may differ.</p>
+                        }
+                    </aside>
+                }
+
+                <ConsensusTheatre @key="shown.Setup.Key" TraceUrl="@TraceUrl(shown.Setup)" Title="@TheatreTitle(shown)" PlayWhenVisible="true" />
+
+                <section class="pg-measured" data-setup="@shown.Setup.Key" aria-busy="@Pressed(measuring)" aria-labelledby="pg-measured-title">
+                    <div class="pg-measured-head">
+                        <h2 id="pg-measured-title">Measured</h2>
+                        <span class="pg-status" role="status">@(measuring ? "Measuring…" : $"{shown.Run.Rounds.Count} rounds, {Duration(shown.Run.Metric("virtualSeconds") * 1000 ?? 0)} of virtual time")</span>
+                        @if (pinned == null)
+                        {
+                            <button type="button" class="pg-button" @onclick="() => Go(setup, setup)">Pin this run as the reference</button>
+                        }
+                        else
+                        {
+                            <button type="button" class="pg-button" @onclick="() => Go(setup, null)">Unpin the reference</button>
+                        }
+                    </div>
+                    <p class="pg-reference">@ReferenceLine(shown)</p>
+                    <div class="pg-table-wrap" tabindex="0" role="region" aria-label="Measured metrics">
+                        <table class="pg-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Metric</th>
+                                    <th scope="col" class="num">This run</th>
+                                    @if (shown.ReferenceRun != null)
+                                    {
+                                        <th scope="col" class="num">Reference</th>
+                                        <th scope="col" class="num">Change</th>
+                                    }
+                                </tr>
+                            </thead>
+                            @foreach (var group in Groups)
+                            {
+                                var rows = group.Metrics.Where(m => Visible(m, shown)).ToList();
+                                if (rows.Count == 0) continue;
+                                <tbody>
+                                    <tr class="pg-group"><th scope="colgroup" colspan="4">@group.Title</th></tr>
+                                    @foreach (var m in rows)
+                                    {
+                                        var mine = shown.Run.Metric(m.Key);
+                                        var theirs = shown.ReferenceRun?.Metric(m.Key);
+                                        <tr>
+                                            <th scope="row">
+                                                @if (m.Term != null)
+                                                {
+                                                    <Term Id="@m.Term">@m.Label</Term>
+                                                }
+                                                else
+                                                {
+                                                    @m.Label
+                                                }
+                                            </th>
+                                            <td class="num">@Show(m, mine)</td>
+                                            @if (shown.ReferenceRun != null)
+                                            {
+                                                <td class="num">@Show(m, theirs)</td>
+                                                <td class="num" data-tone="@Tone(m, mine, theirs)">@Change(m, mine, theirs)</td>
+                                            }
+                                        </tr>
+                                    }
+                                </tbody>
+                            }
+                        </table>
+                    </div>
+                    @if (shown.ReferenceRun != null)
+                    {
+                        <p class="pg-legend">
+                            <span data-tone="better">Green</span> is better and <span data-tone="worse">red</span> is worse than the reference,
+                            where one direction is clearly better.
+                        </p>
+                    }
+                </section>
+
+                <div class="pg-share">
+                    <button type="button" class="pg-button" @onclick="CopyLink">@(copied ? "Link copied" : "Copy link")</button>
+                    <span class="pg-save">
+                        <input type="text" maxlength="40" placeholder="Name this setup" aria-label="Name for this setup" @bind="saveName" @bind:event="oninput" />
+                        <button type="button" class="pg-button" disabled="@string.IsNullOrWhiteSpace(saveName)" @onclick="Save">Save</button>
+                    </span>
+                    <AuthorizeView Policy="OperatorOrHigher">
+                        <Authorized>
+                            <button type="button" class="pg-run" disabled="@starting" @onclick="RunLive">@(starting ? "Starting…" : "Run live")</button>
+                        </Authorized>
+                        <NotAuthorized>
+                            <a class="pg-signin" href="@($"Account/Login?returnUrl={Uri.EscapeDataString("/" + Link(setup.Key, pinned?.Key))}")">Sign in as an operator to run it live</a>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+                @if (liveError != null)
+                {
+                    <p class="pg-errors" role="alert">@liveError</p>
+                }
+            }
+            else
+            {
+                <p class="pg-status" role="status">Measuring…</p>
+            }
+        </div>
+    </div>
+</div>
+
+@code {
+    private const string Store = "consensus-lab.playground";
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    private static readonly ConsensusAlgorithm[] Protocols =
+    [
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance, ConsensusAlgorithm.ProofOfWork, ConsensusAlgorithm.ProofOfStake,
+        ConsensusAlgorithm.DelegatedProofOfStake, ConsensusAlgorithm.ProofOfElapsedTime
+    ];
+
+    private enum Kind { Count, Ms, Tps, Share, Ratio, Bits, Round }
+
+    /// <summary>A row of the results table. <see cref="Better"/> is +1 or -1 when one direction is clearly better.</summary>
+    private sealed record Metric(string Key, string Label, string? Term, Kind Kind, int Better, Func<BenchSetup, bool>? When = null);
+
+    private sealed record Group(string Title, Metric[] Metrics);
+
+    private static readonly Group[] Groups =
+    [
+        new("Progress",
+        [
+            new("blocks", "Blocks on the chain", "block", Kind.Count, 1),
+            new("finalizedHeight", "Final height", "finality", Kind.Count, 1),
+            new("successRate", "Rounds that added a block", null, Kind.Share, 1),
+            new("throughputTps", "Throughput", "throughput", Kind.Tps, 1)
+        ]),
+        new("Speed",
+        [
+            new("commitLatencyP50", "Commit latency, median", null, Kind.Ms, -1),
+            new("commitLatencyP95", "Commit latency, 95th percentile", "tail-latency", Kind.Ms, -1),
+            new("finalityLagP50", "Time to finality, median", "finality", Kind.Ms, -1),
+            new("finalityLagP95", "Time to finality, 95th percentile", "tail-latency", Kind.Ms, -1)
+        ]),
+        new("Cost and fairness",
+        [
+            new("messagesPerBlock", "Messages per block", "message-complexity", Kind.Ratio, -1),
+            new("leaderGini", "Leader Gini", "gini", Kind.Ratio, -1),
+            new("leaderEntropy", "Leader entropy", "entropy", Kind.Bits, 1)
+        ]),
+        new("Faults and attacks",
+        [
+            new("safetyViolations", "Safety violations", "safety", Kind.Count, -1),
+            new("orphans", "Orphaned blocks", "orphan", Kind.Count, -1, s => s.Protocol != ConsensusAlgorithm.PracticalByzantineFaultTolerance),
+            new("reorgs", "Reorgs", "reorg", Kind.Count, -1, s => s.Protocol != ConsensusAlgorithm.PracticalByzantineFaultTolerance),
+            new("maxReorgDepth", "Deepest reorg (blocks)", "reorg", Kind.Count, -1, s => s.Protocol != ConsensusAlgorithm.PracticalByzantineFaultTolerance),
+            new("settledReverted", "Settled blocks reverted", "confirmation", Kind.Count, -1,
+                s => s.Protocol is ConsensusAlgorithm.ProofOfWork or ConsensusAlgorithm.ProofOfElapsedTime),
+            new("privateReleases", "Secret chain published", "private-chain", Kind.Count, -1, s => Attacked(s, ConsensusAlgorithm.ProofOfWork)),
+            new("viewChanges", "View changes", "view-change", Kind.Count, -1, s => s.Protocol == ConsensusAlgorithm.PracticalByzantineFaultTolerance),
+            new("slotsMissed", "Missed slots", "missed-slot", Kind.Count, -1,
+                s => s.Protocol is ConsensusAlgorithm.ProofOfStake or ConsensusAlgorithm.DelegatedProofOfStake),
+            new("equivocations", "Equivocations", "equivocation", Kind.Count, -1, _ => false),
+            new("slashes", "Validators slashed", "slashing", Kind.Count, 0, s => Attacked(s, ConsensusAlgorithm.ProofOfStake)),
+            new("faultyWitnessRemovedRound", "Faulty producer voted out", "election", Kind.Round, 0, s => Attacked(s, ConsensusAlgorithm.DelegatedProofOfStake)),
+            new("cheaterFlaggedRound", "Cheater flagged by the z-test", "z-test", Kind.Round, 0, s => Attacked(s, ConsensusAlgorithm.ProofOfElapsedTime))
+        ])
+    ];
+
+    [SupplyParameterFromQuery(Name = "setup")] public string? Key { get; set; }
+    [SupplyParameterFromQuery(Name = "vs")] public string? Vs { get; set; }
+
+    private BenchSetup setup = BenchSetup.Default(ConsensusAlgorithm.PracticalByzantineFaultTolerance);
+    private BenchSetup? pinned;
+    private Measured? shown;
+    private bool measuring;
+    private bool interactive;
+    private int version;
+    private IReadOnlyList<string> errors = [];
+    private PolicyDescriptor? interval;
+    private List<PolicyDescriptor> policyDescriptors = [];
+    private IReadOnlyList<string> behaviors = [];
+
+    private int nodes, latency, block, seed, rounds, byzantine;
+    private int? share;
+    private NetworkTopologyType topology;
+    private string? behavior;
+    private string fault = "healthy";
+    private bool lab;
+    private Dictionary<string, double> policies = [];
+
+    private List<Saved> saved = [];
+    private string? saveName;
+    private bool copied;
+    private bool starting;
+    private string? liveError;
+
+    private sealed record Saved(string Name, string Setup, string? Vs);
+
+    /// <summary>A measured run and its reference; it stays on screen until the next one is ready.</summary>
+    private sealed record Measured(BenchSetup Setup, BenchSetup Reference, BenchRun Run, BenchRun? ReferenceRun, BenchPreset? Match);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var next = BenchSetup.TryParse(Key, out var parsed)
+            ? parsed.Normalize()
+            : BenchSetup.Default(ConsensusAlgorithm.PracticalByzantineFaultTolerance);
+        var pin = BenchSetup.TryParse(Vs, out var p) && p.Protocol == next.Protocol ? p.Normalize() : null;
+        if (shown != null && next.Key == setup.Key && pin?.Key == pinned?.Key) return;
+
+        setup = next;
+        pinned = pin;
+        LoadFields();
+        var descriptors = setup.Defaults();
+        interval = descriptors.FirstOrDefault(d => BenchSetup.IntervalPolicies.Contains(d.Key));
+        policyDescriptors = descriptors.Where(d => !BenchSetup.IntervalPolicies.Contains(d.Key)).ToList();
+        behaviors = SimulationFactory.CreateProtocol(setup.Protocol).ByzantineBehaviors;
+        errors = setup.Validate();
+        liveError = null;
+        var mine = ++version;
+        if (errors.Count > 0)
+        {
+            measuring = false;
+            return;
+        }
+
+        var current = setup;
+        var match = BenchSetup.Presets.FirstOrDefault(x => x.Setup.Key == current.Key)
+                    ?? BenchSetup.Presets.FirstOrDefault(x => (x.Setup with { Seed = current.Seed }).Key == current.Key);
+        var reference = pinned ?? (match?.Reference is { } r ? r with { Seed = current.Seed } : current.Baseline);
+        measuring = true;
+        try
+        {
+            var (run, referenceRun) = await Task.Run(() =>
+                (Bench.Run(current), reference.Key == current.Key ? null : Bench.Run(reference)));
+            if (mine != version) return;
+            shown = new Measured(current, reference, run, referenceRun, match);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Playground run failed for {Setup}", current.Key);
+            if (mine == version) errors = [$"The engine could not play this setup: {ex.Message}"];
+        }
+        if (mine == version) measuring = false;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await JS.InvokeAsync<string?>("localStorage.getItem", Store);
+            saved = (json == null ? null : JsonSerializer.Deserialize<List<Saved>>(json))?
+                .Where(s => !string.IsNullOrWhiteSpace(s.Name) && BenchSetup.TryParse(s.Setup, out _))
+                .ToList() ?? [];
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or JsonException)
+        {
+            saved = [];
+        }
+        interactive = true;
+        StateHasChanged();
+    }
+
+    private void LoadFields()
+    {
+        (nodes, topology, latency, block, seed, rounds) =
+            (setup.Nodes, setup.Topology, setup.LatencyMs, setup.BlockMs, setup.Seed, setup.Rounds);
+        (byzantine, behavior, share, fault, lab) = (setup.Byzantine, setup.Behavior, setup.AttackerPercent, setup.Fault, setup.LabMode);
+        policies = setup.Policies.ToDictionary();
+    }
+
+    private void Apply()
+    {
+        var draft = new BenchSetup(setup.Protocol, nodes, topology, latency, block, seed, rounds, byzantine, behavior, share, fault, lab, policies)
+            .Normalize();
+        if (draft.Byzantine > draft.MaxByzantine) draft = (draft with { Byzantine = draft.MaxByzantine }).Normalize();
+        if (draft.Key == setup.Key)
+        {
+            LoadFields();
+            return;
+        }
+        Go(draft, pinned, replace: true);
+    }
+
+    private void SetPolicy(PolicyDescriptor descriptor, object? raw)
+    {
+        if (raw == null) policies.Remove(descriptor.Key);
+        else if (double.TryParse(raw.ToString(), NumberStyles.Float, Inv, out var value)) policies[descriptor.Key] = value;
+        else return;
+        Apply();
+    }
+
+    private void NewSeed()
+    {
+        seed = Random.Shared.Next(0, BenchSetup.MaxSeed + 1);
+        Apply();
+    }
+
+    private void Go(BenchSetup next, BenchSetup? reference, bool replace = false) =>
+        Nav.NavigateTo(Link(next.Key, reference?.Protocol == next.Protocol ? reference.Key : null), replace: replace);
+
+    private static string Link(string key, string? vs) =>
+        $"playground?setup={Uri.EscapeDataString(key)}" + (vs != null ? $"&vs={Uri.EscapeDataString(vs)}" : "");
+
+    private static string TraceUrl(BenchSetup s) => $"playground/traces/{Uri.EscapeDataString(s.Key)}";
+
+    private static string TheatreTitle(Measured s) => s.Match?.Title ?? $"{s.Setup.ShortName} experiment";
+
+    private async Task CopyLink()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", Nav.ToAbsoluteUri(Link(setup.Key, pinned?.Key)).AbsoluteUri);
+            copied = true;
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+            return;
+        }
+        StateHasChanged();
+        await Task.Delay(2000);
+        copied = false;
+    }
+
+    private async Task Save()
+    {
+        var name = saveName?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        saved.RemoveAll(s => s.Name == name || (s.Setup == setup.Key && s.Vs == pinned?.Key));
+        saved.Insert(0, new Saved(name, setup.Key, pinned?.Key));
+        if (saved.Count > 12) saved.RemoveRange(12, saved.Count - 12);
+        saveName = null;
+        await Persist();
+    }
+
+    private async Task Forget(Saved item)
+    {
+        saved.Remove(item);
+        await Persist();
+    }
+
+    private async Task Persist()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("localStorage.setItem", Store, JsonSerializer.Serialize(saved));
+        }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException)
+        {
+        }
+    }
+
+    private async Task RunLive()
+    {
+        starting = true;
+        liveError = null;
+        try
+        {
+            var name = $"Playground: {shown?.Match?.Title ?? $"{setup.ShortName} experiment"}";
+            var simulation = await Simulations.CreateSimulationAsync(setup.Request(name));
+            await Simulations.StartSimulationAsync(simulation.Id);
+            Nav.NavigateTo($"simulation/{simulation.Id}");
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Playground could not start a live run for {Setup}", setup.Key);
+            liveError = $"The live run could not start: {ex.Message}";
+        }
+        finally
+        {
+            starting = false;
+        }
+    }
+
+    private double Value(PolicyDescriptor d) => policies.TryGetValue(d.Key, out var v) ? v : d.Value;
+
+    private string BoundHint => setup.Protocol switch
+    {
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance =>
+            $"PBFT stays safe while at most f = ⌊(n − 1)/3⌋ = {(nodes - 1) / 3} replicas are Byzantine.",
+        ConsensusAlgorithm.ProofOfWork =>
+            "What counts in proof of work is the attacker's share of the hash power, not its number of nodes.",
+        _ => $"Without lab mode the Byzantine nodes stay a minority: at most {CreateSimulationRequest.MaxByzantine(setup.Protocol, nodes, false)}."
+    };
+
+    private string ReferenceLine(Measured s)
+    {
+        if (s.ReferenceRun == null)
+            return pinned != null
+                ? "This run is your pinned reference. Change something to measure against it."
+                : "This is the control run: no adversary, no fault and default policies. Change something to measure its effect.";
+        var who = pinned != null ? "your pinned run" : s.Match?.Reference != null ? "the experiment's reference" : "the control run";
+        return $"Reference: {who}, which has {string.Join(", ", Differences(s.Setup, s.Reference))}.";
+    }
+
+    private IEnumerable<string> Differences(BenchSetup from, BenchSetup to)
+    {
+        if (from.Nodes != to.Nodes) yield return $"{to.Nodes} nodes";
+        if (from.Topology != to.Topology) yield return $"a {TopologyName(to.Topology).ToLowerInvariant()} topology";
+        if (from.LatencyMs != to.LatencyMs) yield return $"{to.LatencyMs} ms links";
+        if (from.BlockMs != to.BlockMs) yield return $"a {Duration(to.BlockMs)} interval";
+        if (from.Rounds != to.Rounds) yield return $"{to.Rounds} rounds";
+        if (from.Seed != to.Seed) yield return $"seed {to.Seed}";
+        if (from.Byzantine != to.Byzantine || from.Behavior != to.Behavior || from.AttackerPercent != to.AttackerPercent)
+        {
+            yield return to.Byzantine == 0
+                ? "no Byzantine nodes"
+                : $"{to.Byzantine} Byzantine {(to.Byzantine == 1 ? "node" : "nodes")} ({BehaviorName(to.Behavior!).ToLowerInvariant()}" +
+                  (to.AttackerPercent is { } percent ? $", {percent} % of the hash power)" : ")");
+        }
+        if (from.Fault != to.Fault)
+            yield return to.Fault == "healthy" ? "no fault" : ComparisonSetup.Scenarios.First(s => s.Id == to.Fault).Title.ToLowerInvariant();
+        if (from.LabMode != to.LabMode) yield return to.LabMode ? "lab mode on" : "lab mode off";
+        foreach (var d in policyDescriptors)
+        {
+            var a = from.Policies.TryGetValue(d.Key, out var x) ? x : d.Value;
+            var b = to.Policies.TryGetValue(d.Key, out var y) ? y : d.Value;
+            if (a != b) yield return $"{d.Label} {Number(b)}{Unit(d)}{(to.Policies.ContainsKey(d.Key) ? "" : " (the default)")}";
+        }
+    }
+
+    private static bool Attacked(BenchSetup s, ConsensusAlgorithm protocol) => s.Protocol == protocol && s.Byzantine > 0;
+
+    private static bool Visible(Metric m, Measured s) =>
+        (m.When?.Invoke(s.Setup) ?? true)
+        || (s.ReferenceRun != null && (m.When?.Invoke(s.Reference) ?? true))
+        || s.Run.Metric(m.Key) is > 0
+        || s.ReferenceRun?.Metric(m.Key) is > 0;
+
+    private static string Show(Metric m, double? value)
+    {
+        if (m.Kind == Kind.Round) return value is { } round ? $"round {round.ToString("0", Inv)}" : "never";
+        if (value is not { } v) return "–";
+        return m.Kind switch
+        {
+            Kind.Count => v.ToString("0", Inv),
+            Kind.Ms => Duration(v),
+            Kind.Tps => $"{v.ToString("0.##", Inv)} tx/s",
+            Kind.Share => $"{(v * 100).ToString("0.#", Inv)} %",
+            Kind.Bits => $"{v.ToString("0.00", Inv)} bits",
+            _ => v.ToString("0.##", Inv)
+        };
+    }
+
+    private static string Change(Metric m, double? mine, double? theirs)
+    {
+        if (m.Kind == Kind.Round || mine is not { } a || theirs is not { } b) return "–";
+        if (a == b) return "same";
+        var sign = a > b ? "+" : "−";
+        if (m.Kind == Kind.Count) return $"{sign}{Math.Abs(a - b).ToString("0", Inv)}";
+        if (m.Kind == Kind.Share) return $"{sign}{(Math.Abs(a - b) * 100).ToString("0.#", Inv)} pts";
+        if (b == 0) return $"{sign}{Show(m, Math.Abs(a - b))}";
+        var percent = Math.Abs(a - b) / Math.Abs(b) * 100;
+        return percent < 0.5 ? "same" : $"{sign}{percent.ToString(percent < 10 ? "0.#" : "0", Inv)} %";
+    }
+
+    private static string? Tone(Metric m, double? mine, double? theirs)
+    {
+        if (m.Better == 0 || mine is not { } a || theirs is not { } b || a == b) return null;
+        if (m.Kind != Kind.Count && b != 0 && Math.Abs(a - b) / Math.Abs(b) < 0.005) return null;
+        return (a > b) == (m.Better > 0) ? "better" : "worse";
+    }
+
+    private static string TopologyName(NetworkTopologyType topology) => topology switch
+    {
+        NetworkTopologyType.FullMesh => "Full mesh",
+        NetworkTopologyType.SmallWorld => "Small world",
+        NetworkTopologyType.ScaleFree => "Scale-free",
+        _ => topology.ToString()
+    };
+
+    private static string BehaviorName(string behavior) => behavior switch
+    {
+        "silent" => "Silent",
+        "equivocate" => "Equivocates",
+        "privateChain" => "Mines a private chain",
+        "skip" => "Skips its turns",
+        "doubleSign" => "Double-signs",
+        "fastTimer" => "Tampered timer",
+        _ => behavior
+    };
+
+    private static string Pressed(bool on) => on ? "true" : "false";
+
+    private static string Number(double value) => value.ToString("0.####", Inv);
+
+    private static string Unit(PolicyDescriptor d) => d.Unit.Length > 0 ? $" {d.Unit}" : "";
+
+    private static string Duration(double ms) => ms < 1000
+        ? $"{ms.ToString("0", Inv)} ms"
+        : $"{(ms / 1000).ToString(ms < 10_000 ? "0.0#" : "0.#", Inv)} s";
+}

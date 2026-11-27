@@ -1,0 +1,107 @@
+.learn-theatre {
+    --lt-w: min(1240px, calc(100vw - 360px));
+    width: var(--lt-w);
+    margin: 1.5rem 0 2.25rem calc((100% - var(--lt-w)) / 2);
+}
+
+@media (max-width: 1240px) {
+    .learn-theatre { --lt-w: 100%; }
+}
+
+.lt-head {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+    margin-bottom: .75rem;
+}
+
+.lt-text { display: flex; flex-direction: column; gap: .2rem; max-width: 70ch; }
+
+.lt-kicker {
+    font-size: .74rem;
+    font-weight: 800;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+    color: var(--mud-palette-primary);
+}
+
+.lt-summary { font-size: 1rem; line-height: 1.5; }
+
+.lt-chapters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .5rem;
+    margin-bottom: .75rem;
+}
+
+.lt-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: .5rem;
+    padding: .35rem .85rem .35rem .4rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-radius: 999px;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    font: inherit;
+    font-size: .88rem;
+    font-weight: 600;
+    line-height: 1.2;
+    cursor: pointer;
+}
+
+.lt-chip:hover { border-color: var(--mud-palette-primary); }
+
+.lt-chip:focus-visible {
+    outline: 3px solid var(--mud-palette-primary);
+    outline-offset: 2px;
+}
+
+.lt-n {
+    display: inline-grid;
+    place-items: center;
+    min-width: 1.6rem;
+    height: 1.6rem;
+    border-radius: 999px;
+    background: var(--mud-palette-action-default-hover);
+    font-size: .8rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.lt-chip.on {
+    background: var(--mud-palette-primary);
+    border-color: var(--mud-palette-primary);
+    color: var(--mud-palette-primary-text);
+}
+
+.lt-chip.on .lt-n { background: rgba(255, 255, 255, .22); }
+
+.lt-restart { color: var(--mud-palette-text-secondary); }
+
+@media (prefers-reduced-motion: no-preference) {
+    .lt-chip { transition: border-color .15s, background-color .15s, transform .15s; }
+    .lt-chip:hover { transform: translateY(-1px); }
+    .lt-chip:active { transform: translateY(0); }
+}
+
+.lt-foot {
+    margin-top: .6rem;
+    font-size: .82rem;
+    color: var(--mud-palette-text-secondary);
+}
+
+.lt-foot kbd {
+    display: inline-block;
+    padding: 0 .35rem;
+    border: 1px solid var(--mud-palette-lines-default);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    font-family: inherit;
+    font-size: .76rem;
+    font-weight: 700;
+    line-height: 1.5;
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+}

@@ -1,0 +1,343 @@
+@page "/compare"
+@using System.Globalization
+@using Consensus.Core.Enums
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Core.Simulation.Trace
+@using Consensus.Web.Components.Learning
+@using Consensus.Web.Components.Theatre
+@inject NavigationManager Nav
+@inject Consensus.Web.Services.CompareTraceService Traces
+
+<PageTitle>Compare protocols · Consensus Lab</PageTitle>
+
+<div class="compare-page">
+    <header class="cp-head">
+        <span class="cp-kicker">Side by side</span>
+        <h1>Compare protocols</h1>
+        <p>
+            Run up to five protocols on the same network, with the same seed and the same fault, on one
+            clock. Pause anywhere: every number in the table comes from the runs you are watching.
+        </p>
+    </header>
+
+    <form class="cp-setup" @onsubmit="Run">
+        <div class="cp-field" role="group" aria-labelledby="cp-protocols">
+            <span class="cp-label" id="cp-protocols">Protocols</span>
+            <div class="cp-chips">
+                @foreach (var algorithm in AllProtocols)
+                {
+                    var on = draft.Contains(algorithm);
+                    <button type="button" class="cp-chip" style="--p: @Accent(algorithm)" aria-pressed="@(on ? "true" : "false")"
+                            disabled="@(on && draft.Count <= 2)" title="@CompareTheatre.Family(algorithm)"
+                            @onclick="() => Toggle(algorithm)">@ComparisonSetup.ShortName(algorithm)</button>
+                }
+            </div>
+        </div>
+        <label class="cp-field">
+            <span class="cp-label">Scenario</span>
+            <select @bind="scenario">
+                @foreach (var s in ComparisonSetup.Scenarios)
+                {
+                    <option value="@s.Id">@s.Title</option>
+                }
+            </select>
+        </label>
+        <label class="cp-field">
+            <span class="cp-label">Nodes</span>
+            <select @bind="nodes">
+                @foreach (var n in ComparisonSetup.NodeChoices)
+                {
+                    <option value="@n">@n</option>
+                }
+            </select>
+        </label>
+        <label class="cp-field">
+            <span class="cp-label">Link latency</span>
+            <select @bind="latency">
+                @foreach (var l in ComparisonSetup.LatencyChoices)
+                {
+                    <option value="@l">@l ms</option>
+                }
+            </select>
+        </label>
+        <label class="cp-field">
+            <span class="cp-label">Block interval</span>
+            <select @bind="block">
+                @foreach (var b in ComparisonSetup.BlockChoices)
+                {
+                    <option value="@b">@Time(b)</option>
+                }
+            </select>
+        </label>
+        <label class="cp-field">
+            <span class="cp-label">Duration</span>
+            <select @bind="seconds">
+                @foreach (var d in ComparisonSetup.SecondChoices)
+                {
+                    <option value="@d">@d s</option>
+                }
+            </select>
+        </label>
+        <label class="cp-field cp-seed">
+            <span class="cp-label">Seed</span>
+            <input type="number" min="0" max="999999" step="1" @bind="seed" />
+        </label>
+        <button type="submit" class="cp-run">@(Draft.Key == setup.Key ? "Replay" : "Run")</button>
+    </form>
+
+    <section class="cp-scenario">
+        <h2>@setup.Details.Title</h2>
+        <p>@setup.Describe()</p>
+    </section>
+
+    <CompareTheatre @ref="theatre" Setup="setup" TimeChanged="OnTime" />
+
+    <div class="cp-results">
+        <section class="cp-notice">
+            <h2>What to notice</h2>
+            <ul>
+                @foreach (var (line, protocol) in Notices())
+                {
+                    <li><GlossaryText Text="@line" Protocol="@protocol" /></li>
+                }
+            </ul>
+        </section>
+
+        <section class="cp-metrics" aria-labelledby="cp-at">
+            <h2 id="cp-at">At <span class="mono">t = @Time(t)</span> of network time</h2>
+            <div class="cp-table-wrap" tabindex="0">
+                <table class="cp-table">
+                    <thead>
+                        <tr>
+                            <th scope="col">Protocol</th>
+                            <th scope="col"><Term Id="liveness">Status</Term></th>
+                            <th scope="col" class="num">Final <Term Id="height">height</Term></th>
+                            <th scope="col" class="num">Since the last final block</th>
+                            <th scope="col" class="num"><Term Id="throughput">Throughput</Term></th>
+                            <th scope="col" class="num">Newest block <Term Id="finality">final</Term> after</th>
+                            <th scope="col" class="num">Median time to <Term Id="finality">finality</Term></th>
+                            <th scope="col" class="num"><Term Id="message-complexity">Messages</Term> per block</th>
+                            <th scope="col" class="num">Leader <Term Id="gini">Gini</Term></th>
+                            <th scope="col" class="num"><Term Id="orphan">Orphans</Term></th>
+                            <th scope="col" class="num"><Term Id="reorg">Reorgs</Term></th>
+                            <th scope="col" class="num"><Term Id="view-change">View changes</Term></th>
+                            <th scope="col" class="num"><Term Id="missed-slot">Missed slots</Term></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var row in rows)
+                        {
+                            var p = row.Point;
+                            <tr style="--p: @Accent(row.Algorithm)">
+                                <th scope="row"><span class="cp-proto">@row.Name</span></th>
+                                <td><span class="cp-status" data-state="@row.State" title="@row.Reason">@row.StateText</span></td>
+                                <td class="num @Best(row, r => r.Point?.FinalHeight, max: true)">@(p?.FinalHeight ?? 0)</td>
+                                <td class="num @Best(row, r => r.SinceFinal, max: false)">@Duration(row.SinceFinal)</td>
+                                <td class="num @Best(row, r => r.Throughput, max: true)">@(row.Throughput is { } tps ? tps.ToString("0.0", CultureInfo.InvariantCulture) : "–")</td>
+                                <td class="num @Best(row, r => Positive(r.Point?.LastFinalityLagMs), max: false)">@Duration(Positive(p?.LastFinalityLagMs))</td>
+                                <td class="num @Best(row, r => Positive(r.Point?.FinalityLagMs), max: false)">@Duration(Positive(p?.FinalityLagMs))</td>
+                                <td class="num @Best(row, r => r.Point is { Blocks: > 0 } q ? q.MessagesPerBlock : null, max: false)">@(p is { Blocks: > 0 } ? p.MessagesPerBlock.ToString("0.#", CultureInfo.InvariantCulture) : "–")</td>
+                                <td class="num @Best(row, r => r.Point is { Blocks: > 0 } q ? q.LeaderGini : null, max: false)">@(p is { Blocks: > 0 } ? p.LeaderGini.ToString("0.00", CultureInfo.InvariantCulture) : "–")</td>
+                                <td class="num @Warn(row.Orphans)">@row.Orphans</td>
+                                <td class="num @Warn(row.Reorgs)">@row.Reorgs</td>
+                                <td class="num @Warn(row.ViewChanges)">@(row.Algorithm == ConsensusAlgorithm.PracticalByzantineFaultTolerance ? row.ViewChanges.ToString() : "–")</td>
+                                <td class="num @Warn(row.SlotsMissed)">@(HasSlots(row.Algorithm) ? row.SlotsMissed.ToString() : "–")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            <p class="cp-legend"><span class="cp-best-key">Bold</span> marks the best value in a column; red marks something going wrong.</p>
+        </section>
+    </div>
+
+    <details class="cp-model">
+        <summary>How the comparison stays fair</summary>
+        <ul>
+            <li>
+                Every protocol runs on the same @setup.Nodes-node full mesh with @setup.LatencyMs ms links, seed @setup.Seed,
+                a @Time(setup.BlockMs) block interval and the same fault schedule, for @setup.Seconds s of network time.
+            </li>
+            <li>A fault takes effect at each protocol's next round boundary, so it can land up to one block later in PoW than in PBFT. The red band on each lane shows when it actually applied.</li>
+            <li>PBFT gives up on a stalled batch after @ComparisonSetup.PbftViewChanges view changes (the default is 4) and starts a new one, so recovered replicas rejoin sooner.</li>
+            <li>Playback slows to the busiest run at each moment, so every run shares one clock.</li>
+            <li>Throughput counts the transactions in the main chain so far, divided by the time elapsed.</li>
+        </ul>
+    </details>
+</div>
+
+@code {
+    private static readonly ConsensusAlgorithm[] AllProtocols =
+    [
+        ConsensusAlgorithm.PracticalByzantineFaultTolerance, ConsensusAlgorithm.ProofOfWork, ConsensusAlgorithm.ProofOfStake,
+        ConsensusAlgorithm.DelegatedProofOfStake, ConsensusAlgorithm.ProofOfElapsedTime
+    ];
+
+    [SupplyParameterFromQuery(Name = "setup")] public string? Key { get; set; }
+
+    private CompareTheatre? theatre;
+    private ComparisonSetup setup = ComparisonSetup.Default;
+    private List<ConsensusAlgorithm> draft = [];
+    private string scenario = "healthy";
+    private int nodes;
+    private int latency;
+    private int block;
+    private int seconds;
+    private int seed;
+    private double t;
+    private List<Row> rows = [];
+    private readonly Dictionary<ConsensusAlgorithm, Watched> runs = [];
+
+    private sealed record Row(
+        ConsensusAlgorithm Algorithm, string Name, ComparisonPoint? Point, string State, string StateText, string? Reason,
+        double? SinceFinal, double? Throughput, int Orphans, int Reorgs, int ViewChanges, int SlotsMissed);
+
+    /// <summary>
+    /// A run plus the times of the events the table counts, so every number changes on the frame
+    /// the theatre shows its event rather than when the round ends.
+    /// </summary>
+    private sealed record Watched(
+        ComparisonRun Run, double[] Finals, double[] NewViews, double[] Reorgs, double[] Orphans, double[] SlotsMissed,
+        double?[] StallAt)
+    {
+        public static Watched Of(ComparisonRun run, ConsensusAlgorithm algorithm)
+        {
+            var events = run.Rounds.SelectMany(r => r.Events).ToList();
+            double[] Times(TraceKind kind) => events.Where(e => e.Kind == kind).Select(e => e.T).Order().ToArray();
+            var pbft = algorithm == ConsensusAlgorithm.PracticalByzantineFaultTolerance;
+            var stallAt = run.Rounds.Select(r => r.Outcome.Success || r.Outcome.BlocksProduced > 0
+                ? (double?)null
+                : r.Events.FirstOrDefault(e => pbft ? e.Kind is TraceKind.TimerFire or TraceKind.ViewChange : e.Kind == TraceKind.SlotMissed)?.T
+                    ?? r.StartT).ToArray();
+            return new Watched(run, Times(TraceKind.Finalized), Times(TraceKind.NewView), Times(TraceKind.Reorg),
+                Times(TraceKind.Orphan), Times(TraceKind.SlotMissed), stallAt);
+        }
+    }
+
+    private ComparisonSetup Draft => new(
+        AllProtocols.Where(draft.Contains).ToList(), nodes, latency, block, Math.Clamp(seed, 0, 999_999), seconds, scenario);
+
+    protected override void OnParametersSet()
+    {
+        var next = ComparisonSetup.TryParse(Key, out var parsed) ? parsed : ComparisonSetup.Default;
+        if (next.Key == setup.Key && rows.Count > 0) return;
+        setup = next;
+        draft = [.. setup.Protocols];
+        (scenario, nodes, latency, block, seconds, seed) = (setup.Scenario, setup.Nodes, setup.LatencyMs, setup.BlockMs, setup.Seconds, setup.Seed);
+        runs.Clear();
+        foreach (var algorithm in setup.Protocols)
+            runs[algorithm] = Watched.Of(Traces.Run(setup, algorithm), algorithm);
+        t = 0;
+        Measure();
+    }
+
+    private void Toggle(ConsensusAlgorithm algorithm)
+    {
+        if (draft.Contains(algorithm))
+        {
+            if (draft.Count > 2) draft.Remove(algorithm);
+        }
+        else
+        {
+            draft.Add(algorithm);
+        }
+    }
+
+    private async Task Run()
+    {
+        var next = Draft;
+        if (next.Key == setup.Key)
+        {
+            if (theatre != null) await theatre.RestartAsync();
+            return;
+        }
+        Nav.NavigateTo($"compare?setup={Uri.EscapeDataString(next.Key)}");
+    }
+
+    private void OnTime(double value)
+    {
+        t = value;
+        Measure();
+    }
+
+    private void Measure()
+    {
+        rows = setup.Protocols.Select(algorithm =>
+        {
+            var watched = runs[algorithm];
+            var run = watched.Run;
+            var point = run.PointAt(t);
+            var pbft = algorithm == ConsensusAlgorithm.PracticalByzantineFaultTolerance;
+            var current = run.Rounds.FindIndex(r => t < r.EndT);
+            if (current < 0) current = run.Rounds.Count - 1;
+            var stalled = current < 0 || watched.StallAt[current] is not { } at ? null
+                : t >= at ? run.Rounds[current]
+                : current > 0 && watched.StallAt[current - 1] != null ? run.Rounds[current - 1]
+                : null;
+            var (state, label) = current < 0 ? ("starting", "starting")
+                : stalled == null ? ("ok", pbft ? "committing" : "making blocks")
+                : pbft ? ("halted", "halted")
+                : ("missed", "missed slot");
+            var finals = Count(watched.Finals, t);
+            double? sinceFinal = finals > 0 ? t - watched.Finals[finals - 1] : null;
+            double? throughput = point != null && t >= 2 * setup.BlockMs ? point.ThroughputTps * point.T / t : null;
+            return new Row(algorithm, ComparisonSetup.ShortName(algorithm), point, state, label, stalled?.Outcome.Reason,
+                sinceFinal, throughput, Count(watched.Orphans, t), Count(watched.Reorgs, t), Count(watched.NewViews, t),
+                Count(watched.SlotsMissed, t));
+        }).ToList();
+    }
+
+    private static int Count(double[] sorted, double t)
+    {
+        var (lo, hi) = (0, sorted.Length);
+        while (lo < hi)
+        {
+            var mid = (lo + hi) / 2;
+            if (sorted[mid] <= t) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
+    }
+
+    private IEnumerable<(string Line, string? Protocol)> Notices()
+    {
+        string? protocol = null;
+        foreach (var line in setup.Details.Notice)
+        {
+            protocol = AllProtocols.Select(ComparisonSetup.ShortName)
+                .Select(name => (name, at: System.Text.RegularExpressions.Regex.Match(line, $@"\b{name}\b")))
+                .Where(x => x.at.Success)
+                .OrderBy(x => x.at.Index)
+                .Select(x => x.name)
+                .FirstOrDefault() ?? protocol;
+            yield return (line, protocol);
+        }
+    }
+
+    private string? Best(Row row, Func<Row, double?> value, bool max)
+    {
+        var mine = value(row);
+        if (mine == null || rows.Count < 2) return null;
+        var values = rows.Select(value).Where(v => v != null).Select(v => v!.Value).ToList();
+        if (values.Count < 2 || values.Distinct().Count() < 2) return null;
+        return mine.Value == (max ? values.Max() : values.Min()) ? "best" : null;
+    }
+
+    private static double? Positive(double? value) => value is > 0 ? value : null;
+
+    private static string? Warn(int? value) => value is > 0 ? "warn" : null;
+
+    private static bool HasSlots(ConsensusAlgorithm algorithm) =>
+        algorithm is ConsensusAlgorithm.ProofOfStake or ConsensusAlgorithm.DelegatedProofOfStake;
+
+    private static string Duration(double? ms) => ms switch
+    {
+        null => "–",
+        < 1000 => $"{ms.Value.ToString("0", CultureInfo.InvariantCulture)} ms",
+        _ => $"{(ms.Value / 1000).ToString("0.0", CultureInfo.InvariantCulture)} s"
+    };
+
+    private static string Time(double ms) => $"{(ms / 1000).ToString("0.#", CultureInfo.InvariantCulture)} s";
+
+    private static string Accent(ConsensusAlgorithm algorithm) => CompareTheatre.Accent(algorithm);
+}

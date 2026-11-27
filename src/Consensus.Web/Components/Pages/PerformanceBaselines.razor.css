@@ -1,0 +1,4 @@
+.evidence-suite-choice { width: 100%; max-width: 480px; min-width: 0; }
+.evidence-sort-choice { width: 100%; max-width: 270px; min-width: 0; }
+.evidence-suite-choice ::deep .mud-select, .evidence-sort-choice ::deep .mud-select { min-width: 0; max-width: 100%; }
+.evidence-suite-choice ::deep .mud-input-slot, .evidence-sort-choice ::deep .mud-input-slot { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

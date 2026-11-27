@@ -1,0 +1,113 @@
+{
+  "id": "pbft-view-change",
+  "order": 3,
+  "title": "Crash the primary",
+  "protocol": "PBFT",
+  "level": "Intermediate",
+  "minutes": 10,
+  "summary": "Watch three-phase voting, crash the primary and see a view change replace it, then push past f faults and watch PBFT choose safety over liveness.",
+  "learn": "/learn/pbft",
+  "objectives": [
+    "Name the three PBFT phases and the quorum each one needs",
+    "Explain how a view change recovers from a failed primary",
+    "Explain why PBFT halts rather than forks when more than f replicas fail"
+  ],
+  "run": { "algorithm": "PBFT", "nodes": 7, "seed": 42, "latencyMs": 40, "blockMs": 1000, "rounds": 80 },
+  "steps": [
+    {
+      "id": "commit",
+      "type": "narrate",
+      "title": "Three phases, one block",
+      "body": "Seven replicas run PBFT, so up to f = 2 may fail. The primary proposes a block (pre-prepare), every replica tells every other what it received (prepare), then every replica announces it is ready (commit). Watch the Quorum ladder fill.",
+      "playUntil": { "kind": "Commit" },
+      "explain": "{node} holds {d.have} matching commits, at least 2f + 1 = 5, so the block is final. No confirmations to wait for, and no forks."
+    },
+    {
+      "id": "p-crash",
+      "type": "predict",
+      "title": "Predict: lose the leader",
+      "body": "The primary is about to crash. What will the other replicas do?",
+      "options": [
+        "Stop for good: nothing can happen without a primary",
+        "Wait for their timers to run out, then vote in a new primary",
+        "Carry on without any primary"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "crash",
+      "type": "act",
+      "title": "Crash the primary",
+      "body": "The primary goes offline for 20 simulated seconds, starting next round.",
+      "button": "Crash the primary",
+      "fault": { "type": "Crash", "target": "leader", "durationSeconds": 20 }
+    },
+    {
+      "id": "vc",
+      "type": "checkpoint",
+      "title": "Timeout",
+      "body": "The backups are waiting for a proposal that will never come. Watch their view timers run down.",
+      "watch": { "kind": "ViewChange" },
+      "explain": "{node} gave up waiting and voted to move from view {d.from} to view {d.to}.",
+      "reveal": "p-crash"
+    },
+    {
+      "id": "nv",
+      "type": "checkpoint",
+      "title": "A new primary",
+      "body": "Starting a new view takes 2f + 1 = 5 view-change votes.",
+      "watch": { "kind": "NewView" },
+      "explain": "{node} collected {d.votes} votes and is now primary for view {d.view}: the primary of view v is replica v mod n. The chain carries on."
+    },
+    {
+      "id": "p-quorum",
+      "type": "predict",
+      "title": "Predict: too many failures",
+      "body": "Next, three more replicas crash, so more than f = 2 are down at once. What happens?",
+      "options": [
+        "It keeps committing, just more slowly",
+        "It stops committing: no quorum can form",
+        "It splits into two chains"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "crash3",
+      "type": "act",
+      "title": "Exceed the fault bound",
+      "body": "Nodes 4, 5 and 6 crash for 15 simulated seconds.",
+      "button": "Crash three more replicas",
+      "fault": { "type": "Crash", "nodes": [3, 4, 5], "durationSeconds": 15 }
+    },
+    {
+      "id": "stall",
+      "type": "checkpoint",
+      "title": "No quorum",
+      "body": "Watch the Commit row on the Quorum ladder. Can it reach the line?",
+      "watch": { "kind": "RoundEnd", "outcome": { "ok": false } },
+      "explain": "Round {round} failed: {why}. PBFT chooses safety over liveness: it would rather stop than risk two different blocks becoming final.",
+      "reveal": "p-quorum"
+    },
+    {
+      "id": "resume",
+      "type": "checkpoint",
+      "title": "Back in business",
+      "body": "The crashed replicas recover on their own. Watch for the next commit.",
+      "watch": { "kind": "Commit" },
+      "explain": "{node} commits again. Once a quorum can talk, PBFT recovers by itself, and no block that was final was ever changed."
+    },
+    {
+      "id": "q-bound",
+      "type": "quiz",
+      "title": "Why 3f + 1?",
+      "body": "Why does PBFT need n ≥ 3f + 1 replicas?",
+      "options": [
+        "So that any two quorums of 2f + 1 share at least one honest replica",
+        "So that the primary can be elected by a simple majority",
+        "Because every message is sent three times"
+      ],
+      "answer": 0,
+      "explain": "Two quorums of 2f + 1 out of 3f + 1 overlap in at least f + 1 replicas, and at most f of those can be faulty, so at least one honest replica is in both. It would refuse to vote for two different blocks."
+    }
+  ]
+}

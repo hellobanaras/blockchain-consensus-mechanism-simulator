@@ -1,0 +1,109 @@
+{
+  "id": "dpos-elections",
+  "order": 5,
+  "title": "Vote out a bad witness",
+  "protocol": "DPoS",
+  "level": "Beginner",
+  "minutes": 8,
+  "summary": "Token holders elect the block producers. Watch an unreliable witness lose its seat, then make elections more frequent and break another witness.",
+  "learn": "/learn/dpos",
+  "objectives": [
+    "Explain how DPoS elects a fixed set of witnesses",
+    "Describe how missed turns cost a witness votes",
+    "Weigh the trade-off of more frequent elections"
+  ],
+  "run": {
+    "algorithm": "DPoS", "nodes": 12, "byzantine": 1, "seed": 15, "rounds": 80,
+    "config": { "byzantineBehavior": "skip", "byzantineNodes": [8] }
+  },
+  "steps": [
+    {
+      "id": "elect",
+      "type": "narrate",
+      "title": "Election day",
+      "body": "Twelve candidates stand and token holders vote. The six with the most votes become witnesses and take turns producing blocks. Watch the Ballot board.",
+      "playUntil": { "kind": "Election" },
+      "explain": "Six witnesses were elected. Each now gets one turn per cycle in a fixed schedule: no lottery and no race."
+    },
+    {
+      "id": "p-skip",
+      "type": "predict",
+      "title": "Predict: an unreliable witness",
+      "body": "Node 9 won a seat but will skip its turns. What happens at the next election, 12 blocks from now?",
+      "options": [
+        "Nothing: witnesses keep their seats for good",
+        "Voters move their votes elsewhere and it loses its seat",
+        "Its stake is slashed"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "miss",
+      "type": "checkpoint",
+      "title": "A missed turn",
+      "watch": { "kind": "SlotMissed" },
+      "explain": "{node} skipped its turn, leaving a gap in the chain. Its reliability falls to {d.reliability:%}, and the votes it attracts shrink with it."
+    },
+    {
+      "id": "ousted",
+      "type": "checkpoint",
+      "title": "Voted out",
+      "body": "Watch the Ballot board at the next election.",
+      "watch": { "kind": "Election", "data": { "removed": { "nonEmpty": true } } },
+      "explain": "At the election in round {round} the voters replaced it. DPoS punishes unreliable producers with votes rather than by burning stake.",
+      "reveal": "p-skip"
+    },
+    {
+      "id": "p-interval",
+      "type": "predict",
+      "title": "Predict: elect more often",
+      "body": "Elections happen every 12 blocks. If they happened every 4 blocks, an unreliable witness would be removed…",
+      "options": ["Sooner", "Later", "Never"],
+      "answer": 0
+    },
+    {
+      "id": "interval",
+      "type": "act",
+      "title": "Elect more often",
+      "body": "Change the election interval from 12 blocks to 4.",
+      "button": "Hold elections every 4 blocks",
+      "policy": { "key": "electionInterval", "value": 4 }
+    },
+    {
+      "id": "sabotage",
+      "type": "act",
+      "title": "Break another witness",
+      "body": "Make whichever witness is producing right now start skipping its turns.",
+      "button": "Make the current witness unreliable",
+      "fault": { "type": "Byzantine", "target": "leader", "behavior": "skip" }
+    },
+    {
+      "id": "miss2",
+      "type": "checkpoint",
+      "title": "Another missed turn",
+      "watch": { "kind": "SlotMissed" },
+      "explain": "{node} missed its turn; its reliability is down to {d.reliability:%}."
+    },
+    {
+      "id": "ousted2",
+      "type": "checkpoint",
+      "title": "Replaced sooner",
+      "watch": { "kind": "Election", "data": { "removed": { "nonEmpty": true } } },
+      "explain": "Voted out at the election in round {round}. Frequent elections remove bad producers sooner, at the cost of more voting traffic every few blocks.",
+      "reveal": "p-interval"
+    },
+    {
+      "id": "q-account",
+      "type": "quiz",
+      "title": "Who keeps producers honest?",
+      "body": "How does DPoS mainly hold its block producers accountable?",
+      "options": [
+        "By burning their stake",
+        "By voting them out",
+        "By making them solve puzzles"
+      ],
+      "answer": 1,
+      "explain": "Witnesses serve at the voters' pleasure. Missed turns are public, votes move, and the next election replaces them."
+    }
+  ]
+}

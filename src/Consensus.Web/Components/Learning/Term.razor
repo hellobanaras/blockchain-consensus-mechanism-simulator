@@ -1,0 +1,7 @@
+@* A glossary term: glossary.js shows its definition on hover, focus or tap. *@
+<span class="term" data-term="@Id" tabindex="0">@ChildContent</span>
+
+@code {
+    [Parameter, EditorRequired] public string Id { get; set; } = "";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+}

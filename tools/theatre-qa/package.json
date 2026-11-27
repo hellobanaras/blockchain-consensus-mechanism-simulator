@@ -1,0 +1,26 @@
+{
+  "name": "theatre-qa",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gate2": "node gate2.mjs",
+    "shots": "node shots.mjs",
+    "academy": "node academy.mjs",
+    "study": "node study.mjs",
+    "evaluation": "node evaluation.mjs",
+    "learn": "node learn.mjs",
+    "labs": "node labs.mjs",
+    "hashchain": "node hashchain.mjs",
+    "glossary": "node glossary.mjs",
+    "compare": "node compare.mjs",
+    "playground": "node playground.mjs",
+    "reliability": "node reliability.test.mjs",
+    "live-lifecycle": "node live-lifecycle.mjs",
+    "routes": "node routes.mjs",
+    "observed-analytics": "node observed-analytics.mjs",
+    "overview-analytics": "node overview-analytics.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.64.1"
+  }
+}

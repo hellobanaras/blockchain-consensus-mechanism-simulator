@@ -1,0 +1,6 @@
+suiteId,runId,protocol,repetitions,seedMean,successRateMean,throughputTpsMean,finalityLagP95Mean,messagesPerBlockMean,commitLatencyP95Mean,orphanRateMean,consensusRoundCadenceMsMean,declaredFlParticipantsMean
+S5-partition-fault,S5-DPoS,DelegatedProofOfStake,30,414.5,0.9708,1.9202,36207.2033,10.9357,137.7133,0.0375,,
+S5-partition-fault,S5-PBFT,PracticalByzantineFaultTolerance,30,414.5,0.9667,1.7955,161.71,193.97,161.7167,0,,
+S5-partition-fault,S5-PoET,ProofOfElapsedTime,30,414.5,1,1.9154,18071.8967,8.9553,73.72,0.0532,,
+S5-partition-fault,S5-PoS,ProofOfStake,30,414.5,0.9683,1.9202,81648,17.7207,128.7767,0.0392,,
+S5-partition-fault,S5-PoW,ProofOfWork,30,414.5,1,1.7632,30541.1,8.966,73.5467,0.0509,,

@@ -1,0 +1,6 @@
+tunnel: d231b2d5-42b2-4868-afcf-5e51a45dd0ad
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - hostname: consensus.bharatmedha.com
+    service: http://review-gateway:8081
+  - service: http_status:404

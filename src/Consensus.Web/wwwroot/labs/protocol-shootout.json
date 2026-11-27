@@ -1,0 +1,46 @@
+{
+  "id": "protocol-shootout",
+  "order": 9,
+  "title": "Protocol shoot-out",
+  "protocol": "PoW",
+  "level": "Intermediate",
+  "minutes": 5,
+  "summary": "Warm up with a quick quiz, then open Compare to watch PBFT, PoW, and PoS on the same seed and fault schedule.",
+  "objectives": [
+    "Name the main trade-off each protocol optimizes for",
+    "Use Compare as a fair side-by-side bench",
+    "Pick a protocol for a given requirement"
+  ],
+  "run": { "algorithm": "PoW", "nodes": 7, "seed": 7, "latencyMs": 50, "blockMs": 1000, "rounds": 20 },
+  "steps": [
+    {
+      "id": "p-speed",
+      "type": "predict",
+      "title": "Predict: fastest finality",
+      "body": "On a healthy network with seven nodes, which protocol makes a block final soonest?",
+      "options": [
+        "PoW — it mines continuously",
+        "PBFT — commits are final by quorum",
+        "PoS — stake alone decides instantly"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "p-msgs",
+      "type": "predict",
+      "title": "Predict: message cost",
+      "body": "Which pays the most messages per decision at n = 7?",
+      "options": ["PoW", "PBFT", "PoS"],
+      "answer": 1
+    },
+    {
+      "id": "open",
+      "type": "quiz",
+      "title": "Open Compare",
+      "body": "Compare runs PBFT, PoW, and PoS with the same seed, mesh, and faults on one shared clock. Ready?",
+      "options": ["Yes — open Compare", "Not yet"],
+      "answer": 0,
+      "href": "/compare?scenario=healthy"
+    }
+  ]
+}

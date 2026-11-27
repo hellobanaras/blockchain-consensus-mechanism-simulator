@@ -1,0 +1,57 @@
+@namespace Consensus.Web.Components.Learning
+@using Consensus.Core.Simulation.Teaching
+
+<article class="study-lesson" aria-labelledby="lesson-title">
+    <header class="lesson-heading">
+        <span class="lesson-eyebrow">MODULE @Module.Number · @Module.Level · @Module.Duration</span>
+        <h2 id="lesson-title">@Module.Title</h2>
+        <p class="lesson-summary">@Module.Summary</p>
+    </header>
+    <div class="lesson-terms"><span>Key vocabulary · hover, focus or tap:</span>
+        @foreach (var term in Terms) { <Term Id="@term.Id">@term.Label</Term> }
+    </div>
+    <section class="plain-concept"><h3>In simple terms</h3><p>@Module.Concept</p></section>
+    <aside class="story-card"><span class="lesson-eyebrow">A STORY TO REMEMBER · FICTIONAL ANALOGY</span><p>@Module.Story</p></aside>
+    <ConceptMotion Module="@Module" @key="Module.Id" />
+    <div class="lesson-pair">
+        <section><h3>Work through an example</h3><p>@Module.Example</p></section>
+        <section><h3>The rule to remember</h3><p class="formula">@Module.Formula</p></section>
+    </div>
+    <details class="prediction"><summary>Pause and predict: @Module.Prediction</summary><p>@Module.PredictionAnswer</p></details>
+    <div class="lesson-pair">
+        <section><h3>A common misconception</h3><p>@Module.Misconception</p></section>
+        <section><h3>The trade-off</h3><p>@Module.Tradeoff</p></section>
+    </div>
+    <aside class="model-limits"><h3>What this simulator models</h3><p>@Module.Limits</p></aside>
+    <div class="lesson-actions">
+        <a class="lesson-link primary" href="@Module.LabHref">Try the guided experiment →</a>
+        @if (ShowPracticeLink) { <a class="lesson-link" href="@($"/learn/study?module={Module.Id}&view=practice")">Practice this module's 5 MCQs</a> }
+    </div>
+    @if (Module.ScenarioKey != null)
+    {
+        <section class="trace-section" aria-label="Engine experiment">
+            <h3>Observe the actual simulation engine</h3>
+            <p>This is a replay of a seeded run using virtual nodes. Chapter buttons seek to recorded engine events. Playback speed changes presentation, not the experiment's virtual timestamps.</p>
+            <LearnTheatre Key="@Module.ScenarioKey" LabHref="@Module.LabHref" @key="Module.ScenarioKey" />
+        </section>
+    }
+    <section class="study-sources"><h3>Read the primary sources</h3><p>Protocol references support the concepts; the worked stories and arithmetic are original teaching examples. Model behavior is identified separately above.</p>
+        <ul>@foreach (var source in Module.Sources) { <li><a href="@source.Url" target="_blank" rel="noopener noreferrer">@source.Title <span aria-label="opens in a new tab">↗</span></a><span>@source.Scope</span></li> }</ul>
+    </section>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public StudyModule Module { get; set; } = default!;
+    [Parameter] public bool ShowPracticeLink { get; set; } = true;
+    private (string Id, string Label)[] Terms => Module.Id switch
+    {
+        "pow" => [("fork", "fork"), ("nonce", "nonce"), ("difficulty", "difficulty"), ("hash-power", "hash power")],
+        "pos" => [("stake", "stake"), ("equivocation", "equivocation"), ("slashing", "slashing"), ("epoch", "epoch")],
+        "dpos" => [("election", "election"), ("witness", "witness"), ("gini", "Gini coefficient")],
+        "pbft" => [("quorum", "quorum"), ("pre-prepare", "pre-prepare"), ("view-change", "view change")],
+        "poet" => [("tee", "trusted execution environment"), ("wait-certificate", "wait certificate")],
+        "security" => [("byzantine", "Byzantine"), ("safety", "safety"), ("liveness", "liveness")],
+        "experiments" => [("gini", "Gini coefficient"), ("finality", "finality")],
+        _ => [("blockchain", "blockchain"), ("hash", "hash"), ("node", "node"), ("consensus", "consensus")]
+    };
+}

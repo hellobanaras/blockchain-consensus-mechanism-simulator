@@ -1,0 +1,196 @@
+@page "/learn/evaluate"
+@using Consensus.Core.Simulation.Teaching
+@using System.Text.Json
+@inject IJSRuntime Js
+
+<PageTitle>Learning evaluation · Consensus Lab</PageTitle>
+
+<div class="evaluation-page">
+    <header>
+        <a href="/learn/study">← Study guide</a>
+        <p class="eval-kicker">Reflect · Practice · Revisit</p>
+        <h1>Check what changed</h1>
+        <p>Answer six concepts before practice, try the labs, then answer six parallel questions and a usability survey.
+            Your anonymous attempt is saved in this browser as you go. Export it when complete.</p>
+    </header>
+    @if (!loaded)
+    {
+        <p role="status">Restoring your local attempt…</p>
+    }
+    else
+    {
+        <ol class="eval-steps" aria-label="Evaluation stages">
+            @for (var i = 0; i < stageNames.Length; i++)
+            {
+                <li aria-current="@(attempt.Stage == i ? "step" : null)">@(i + 1). @stageNames[i]</li>
+            }
+        </ol>
+        @if (!string.IsNullOrEmpty(storageMessage))
+        {
+            <p class="eval-notice" role="status">@storageMessage</p>
+        }
+        @if (attempt.Stage == 0 || attempt.Stage == 2)
+        {
+            var isPre = attempt.Stage == 0;
+            var items = isPre ? LearningEvaluation.Pre : LearningEvaluation.Post;
+            var answers = isPre ? attempt.PreAnswers : attempt.PostAnswers;
+            <h2>@(isPre ? "Before practice" : "After practice")</h2>
+            <p>Choose True or False for every statement. Explanations appear after the post-test.</p>
+            @for (var i = 0; i < items.Length; i++)
+            {
+                var idx = i;
+                <fieldset class="eval-item">
+                    <legend>@(idx + 1). @items[idx].Question</legend>
+                    <label><input type="radio" name="@($"answer-{idx}")" value="1" checked="@(answers[idx] == 1)" @onchange="() => SetAnswer(isPre, idx, 1)" /> True</label>
+                    <label><input type="radio" name="@($"answer-{idx}")" value="0" checked="@(answers[idx] == 0)" @onchange="() => SetAnswer(isPre, idx, 0)" /> False</label>
+                </fieldset>
+            }
+            <p>@answers.Count(a => a >= 0) of @items.Length answered</p>
+            <button class="eval-primary" type="button" disabled="@(!LearningEvaluation.Score(items, answers).HasValue)" @onclick="Advance">
+                @(isPre ? "Save pre-test and practice" : "Save post-test and continue")
+            </button>
+        }
+        else if (attempt.Stage == 1)
+        {
+            <h2>Make a prediction, then test it</h2>
+            <p>Pre-test saved: <strong>@LearningEvaluation.Score(LearningEvaluation.Pre, attempt.PreAnswers) / @LearningEvaluation.Pre.Length</strong>.
+                These links open a new tab so this checkpoint stays ready.</p>
+            <div class="eval-practice">
+                <a href="/labs/hash-chain" target="_blank" rel="noopener"><strong>1 · Build a hash chain</strong><span>Predict which links an edit invalidates.</span></a>
+                <a href="/labs/pow-forks" target="_blank" rel="noopener"><strong>2 · Follow a fork</strong><span>Explain why honest miners can disagree temporarily.</span></a>
+                <a href="/labs/pbft-view-change" target="_blank" rel="noopener"><strong>3 · Replace a stalled primary</strong><span>Track votes and the quorum needed for progress.</span></a>
+                <a href="/learn/study" target="_blank" rel="noopener"><strong>4 · Fill the gaps</strong><span>Review PoS, DPoS and PoET in the study guide.</span></a>
+            </div>
+            <button class="eval-primary" type="button" @onclick="Advance">Continue to post-test</button>
+        }
+        else
+        {
+            <h2>How did the app feel to use?</h2>
+            <p>Rate all ten statements: 1 = strongly disagree, 3 = neutral, 5 = strongly agree.</p>
+            @for (var i = 0; i < susStatements.Length; i++)
+            {
+                var idx = i;
+                <fieldset class="eval-item">
+                    <legend>@(idx + 1). @susStatements[idx]</legend>
+                    @for (var v = 1; v <= 5; v++)
+                    {
+                        var val = v;
+                        <label><input type="radio" name="@($"sus-{idx}")" value="@val" checked="@(attempt.SusAnswers[idx] == val)" @onchange="() => SetUsability(idx, val)" /> @val</label>
+                    }
+                </fieldset>
+            }
+            <section class="eval-results" aria-live="polite">
+                <h2>Your reflection</h2>
+                <p>Pre-test <strong>@LearningEvaluation.Score(LearningEvaluation.Pre, attempt.PreAnswers) / 6</strong> ·
+                    Post-test <strong>@LearningEvaluation.Score(LearningEvaluation.Post, attempt.PostAnswers) / 6</strong></p>
+                @if (LearningEvaluation.UsabilityScore(attempt.SusAnswers) is { } sus)
+                {
+                    <p>SUS-style usability score: <strong>@sus.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) / 100</strong></p>
+                }
+                else
+                {
+                    <p>Usability score pending: @attempt.SusAnswers.Count(a => a > 0) of 10 statements answered.</p>
+                }
+                <p class="eval-method">Positive statements contribute response − 1; negative statements contribute 5 − response.
+                    The total is multiplied by 2.5. This adapted survey uses
+                    <a href="https://www.researchgate.net/publication/319394819_SUS_--_a_quick_and_dirty_usability_scale" target="_blank" rel="noopener">Brooke's SUS scoring method</a>;
+                    it is not a percentage or a validated measure of learning. The pre/post forms are original practice items,
+                    not calibrated research instruments. One attempt cannot establish teaching effectiveness.</p>
+                <button class="eval-primary" type="button" disabled="@(!attempt.Complete)" @onclick="ExportCsv">Export completed attempt (CSV)</button>
+            </section>
+            <details class="eval-review">
+                <summary>Review correct answers and reasoning</summary>
+                @foreach (var pair in new[] { ("Before practice", LearningEvaluation.Pre, attempt.PreAnswers), ("After practice", LearningEvaluation.Post, attempt.PostAnswers) })
+                {
+                    <h3>@pair.Item1</h3>
+                    @for (var i = 0; i < pair.Item2.Length; i++)
+                    {
+                        var q = pair.Item2[i];
+                        <div class="eval-answer">
+                            <strong>@q.Question</strong>
+                            <p class="eval-correct">Correct answer: @(q.Correct == 1 ? "True" : "False") · @(pair.Item3[i] == q.Correct ? "You got this right" : "Revisit this concept")</p>
+                            <p>@q.Explanation</p>
+                        </div>
+                    }
+                }
+            </details>
+            <button class="eval-secondary" type="button" @onclick="() => confirmReset = !confirmReset">Start another attempt</button>
+            @if (confirmReset)
+            {
+                <div class="eval-notice">
+                    <p>Starting again replaces this browser's saved attempt. Export first if you want to keep it.</p>
+                    <button class="eval-secondary" type="button" @onclick="Reset">Replace saved attempt</button>
+                    <button class="eval-secondary" type="button" @onclick="() => confirmReset = false">Keep this attempt</button>
+                </div>
+            }
+        }
+    }
+</div>
+
+@code {
+    readonly string[] stageNames = ["Pre-test", "Practice", "Post-test", "Reflect"];
+    // Adapted wording, deliberately labelled SUS-style rather than a validated standard SUS administration.
+    readonly string[] susStatements = [
+        "I would choose to use this app regularly.", "Using the app felt more complicated than necessary.",
+        "The app was straightforward to operate.", "I would rely on a technical person to help me use it.",
+        "The different parts of the app worked well together.", "The app behaved inconsistently across its features.",
+        "I expect a new user could learn to operate the app quickly.", "Working through the app felt awkward.",
+        "I felt confident navigating and using its controls.", "I needed substantial preparation before I could use the app."
+    ];
+    EvaluationAttempt attempt = new();
+    bool loaded, confirmReset;
+    string? storageMessage;
+    static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            var json = await Js.InvokeAsync<string?>("consensusEvaluation.load");
+            if (!string.IsNullOrEmpty(json))
+            {
+                var saved = JsonSerializer.Deserialize<EvaluationAttempt>(json, JsonOptions);
+                if (saved?.IsValid() == true) attempt = saved;
+                else storageMessage = "The saved attempt uses an older or invalid format. A new attempt is ready.";
+            }
+        }
+        catch (Exception ex) when (ex is JSException or JsonException)
+        {
+            storageMessage = "Local progress could not be restored. You can continue and export a completed attempt.";
+        }
+        loaded = true;
+        StateHasChanged();
+    }
+
+    async Task SetAnswer(bool pre, int index, int answer)
+    {
+        (pre ? attempt.PreAnswers : attempt.PostAnswers)[index] = answer;
+        await Save();
+    }
+    async Task SetUsability(int index, int answer) { attempt.SusAnswers[index] = answer; await Save(); }
+    async Task Advance()
+    {
+        if (attempt.Stage == 0 && !LearningEvaluation.Score(LearningEvaluation.Pre, attempt.PreAnswers).HasValue) return;
+        if (attempt.Stage == 2 && !LearningEvaluation.Score(LearningEvaluation.Post, attempt.PostAnswers).HasValue) return;
+        attempt.Stage = Math.Min(3, attempt.Stage + 1);
+        await Save();
+    }
+    async Task Save()
+    {
+        attempt.SavedAt = DateTimeOffset.UtcNow;
+        try
+        {
+            var ok = await Js.InvokeAsync<bool>("consensusEvaluation.save", JsonSerializer.Serialize(attempt, JsonOptions));
+            storageMessage = ok ? "Progress saved in this browser." : "Browser storage is unavailable; keep this tab open and export when complete.";
+        }
+        catch (JSException) { storageMessage = "Progress could not be saved. Keep this tab open and export when complete."; }
+    }
+    async Task ExportCsv()
+    {
+        if (!attempt.Complete) return;
+        await Save();
+        await Js.InvokeVoidAsync("consensusEvaluation.exportCsv", LearningEvaluation.Csv(attempt), attempt.Id.ToString("N"));
+    }
+    async Task Reset() { attempt = new(); confirmReset = false; await Save(); }
+}

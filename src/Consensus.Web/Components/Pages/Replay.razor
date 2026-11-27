@@ -1,0 +1,41 @@
+@page "/replay/{SimulationId:guid}"
+@page "/watch/{SimulationId:guid}"
+@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
+@inject Consensus.Core.Interfaces.ISimulationService SimService
+@inject Consensus.Web.Services.IConsensusApiClient ApiClient
+@inject NavigationManager Navigation
+
+<PageTitle>@(name ?? "Replay") · Consensus Lab</PageTitle>
+
+@*
+    /replay always plays the recorded trace from the database; /watch follows the
+    run live when this host is running it (and falls back to the recording).
+*@
+<MudStack Spacing="3">
+    <MudStack Row="true" AlignItems="AlignItems.Center" Justify="Justify.SpaceBetween" Style="flex-wrap: wrap; gap: .5rem;">
+        <MudStack Row="true" AlignItems="AlignItems.Center" Spacing="2">
+            <MudIconButton Icon="@Icons.Material.Filled.ArrowBack" Href="@($"/simulation/{SimulationId}")" aria-label="Back to the dashboard" />
+            <MudText Typo="Typo.h5" Class="font-weight-bold">@(name ?? "Loading…")</MudText>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary">@(replay ? "Replay" : "Watch")</MudChip>
+        </MudStack>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Slideshow"
+                   Href="@($"/present/{SimulationId}")">
+            Present
+        </MudButton>
+    </MudStack>
+    <ConsensusTheatre @key="@($"{SimulationId}:{replay}")" SimulationId="SimulationId" Replay="replay" Control="@(replay ? null : false)" Title="@name" />
+</MudStack>
+
+@code {
+    [Parameter] public Guid SimulationId { get; set; }
+
+    private string? name;
+    private bool replay;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        replay = Navigation.ToBaseRelativePath(Navigation.Uri).StartsWith("replay/", StringComparison.OrdinalIgnoreCase);
+        name = (await SimService.GetSimulationAsync(SimulationId))?.Name
+               ?? (await ApiClient.GetSimulationAsync(SimulationId))?.Name;
+    }
+}

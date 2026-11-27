@@ -1,0 +1,118 @@
+{
+  "id": "pow-forks",
+  "order": 1,
+  "title": "Forks and orphans",
+  "protocol": "PoW",
+  "level": "Beginner",
+  "minutes": 8,
+  "summary": "Why two honest miners can both win, how the longest chain settles it without a vote, and what network delay does to the odds.",
+  "learn": "/learn/pow",
+  "objectives": [
+    "Explain why a fork happens even when every miner is honest",
+    "Predict how network latency changes the fork rate",
+    "Say why Proof of Work finality is only probabilistic"
+  ],
+  "run": { "algorithm": "PoW", "nodes": 8, "seed": 11, "latencyMs": 220, "blockMs": 600, "rounds": 80 },
+  "steps": [
+    {
+      "id": "meet",
+      "type": "narrate",
+      "title": "Meet the miners",
+      "body": "Eight miners with unequal hash power race to find the next block. The Mining race panel on the right shows each miner's share of the hash power, which is its chance of winning. The run plays until someone finds a block.",
+      "playUntil": { "kind": "BlockFound" },
+      "explain": "{node} found block #{d.h}. Its hash starts with {d.zeros} zeros: hard to find, but every other miner can check it instantly."
+    },
+    {
+      "id": "p-fork",
+      "type": "predict",
+      "title": "Predict: slow links",
+      "body": "A message here takes about 220 ms to cross a link, and a block is found every 600 ms or so. What happens if a second miner finds a block before news of the first one reaches it?",
+      "options": [
+        "Its block is rejected straight away",
+        "Both blocks are valid for a while: the chain forks",
+        "The miners vote on which block to keep"
+      ],
+      "answer": 1
+    },
+    {
+      "id": "fork",
+      "type": "checkpoint",
+      "title": "Watch for a fork",
+      "body": "Keep an eye on the ledger under the network. A fork appears as a second lane above the main chain.",
+      "watch": { "kind": "Fork" },
+      "explain": "Fork at height {d.h}: two valid blocks share the same parent. Each miner keeps mining on whichever one it heard about first.",
+      "reveal": "p-fork"
+    },
+    {
+      "id": "orphan",
+      "type": "checkpoint",
+      "title": "How a fork ends",
+      "body": "Nobody votes. Watch what the next block does.",
+      "watch": { "kind": "Orphan" },
+      "explain": "The next block extended one branch, making it the longest, so every miner switched to it. The other block at height {d.h} is orphaned: its work earns nothing and its transactions go back to the pool."
+    },
+    {
+      "id": "p-latency",
+      "type": "predict",
+      "title": "Predict: a slower network",
+      "body": "Next you will make every link four times slower, about 880 ms per hop. What happens to forks?",
+      "options": [
+        "They become rarer",
+        "Nothing changes",
+        "They become much more frequent"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "slow",
+      "type": "act",
+      "title": "Slow the network down",
+      "body": "Apply a latency fault for 20 simulated seconds. It takes effect at the start of the next round.",
+      "button": "Make links 4× slower",
+      "fault": { "type": "Latency", "latencyScale": 4, "durationSeconds": 20 }
+    },
+    {
+      "id": "forks",
+      "type": "checkpoint",
+      "title": "Count the forks",
+      "body": "Blocks now take longer to spread than to find. Watch the ledger sprout side branches.",
+      "watch": { "kind": "Fork" },
+      "explain": "Another fork, at height {d.h}. When a block takes longer to spread than the time between blocks, miners keep working on stale tips and their effort is wasted. That is why Bitcoin aims for ten minutes between blocks: propagation takes seconds, so forks stay rare.",
+      "reveal": "p-latency"
+    },
+    {
+      "id": "settle",
+      "type": "checkpoint",
+      "title": "When is a block settled?",
+      "body": "This simulator treats a block as settled once three blocks sit on top of it.",
+      "watch": { "kind": "Finalized" },
+      "explain": "Block #{d.h} now has {d.rule}. Each block on top makes a reversal exponentially less likely, but never impossible: a miner with more than half of the hash power can still outpace everyone. The 51% lab shows exactly that."
+    },
+    {
+      "id": "q-why",
+      "type": "quiz",
+      "title": "Why honest miners fork",
+      "body": "Why do forks happen in Proof of Work even when every miner is honest?",
+      "options": [
+        "Some miners deliberately mine two blocks at once",
+        "Blocks take time to spread, so two miners can win before hearing about each other",
+        "The difficulty is set too low"
+      ],
+      "answer": 1,
+      "explain": "Forks are a side effect of network delay, not dishonesty, and the longest-chain rule resolves them without any vote."
+    },
+    {
+      "id": "q-fix",
+      "type": "quiz",
+      "title": "Making forks rarer",
+      "body": "Which change makes forks rarer?",
+      "options": [
+        "A longer time between blocks",
+        "Faster mining hardware for everyone",
+        "More miners joining"
+      ],
+      "answer": 0,
+      "explain": "What matters is propagation delay compared with the block interval. Faster hardware is cancelled out by difficulty adjustment, and more miners do not change that ratio."
+    }
+  ]
+}

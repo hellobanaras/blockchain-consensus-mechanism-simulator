@@ -1,0 +1,233 @@
+@using Consensus.Core.Interfaces
+@using Consensus.Core.Repositories
+@using Consensus.Core.Entities
+@using Consensus.Core.Enums
+@using Consensus.Web.Services
+@using System.Text.Json
+@inject ISimulationService Simulations
+@inject IServiceScopeFactory ScopeFactory
+@inject IJSRuntime Js
+@implements IAsyncDisposable
+
+<MudPaper Outlined="true" Elevation="0" Class="pa-5 mb-4">
+    <MudStack Row="true" Class="flex-wrap" AlignItems="AlignItems.Center" Spacing="3">
+        <div class="observed-run-choice">
+        <MudSelect T="Guid" Label="Simulation" Value="selectedId" ValueChanged="SelectRun" Disabled="loading || runs.Count == 0" Style="width:100%;min-width:0">
+            @foreach (var run in runs)
+            {
+                <MudSelectItem Value="@run.Id">@run.Name · @run.ConsensusAlgorithm · @run.Status</MudSelectItem>
+            }
+        </MudSelect>
+        </div>
+        <MudButton Variant="Variant.Outlined" OnClick="Reload" Disabled="loading">Refresh observations</MudButton>
+        <MudSwitch T="bool" @bind-Value="autoRefresh" Color="Color.Primary">Refresh every 5 seconds</MudSwitch>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="loading || metrics == null" OnClick="Export">Export observed JSON</MudButton>
+    </MudStack>
+    <MudText Typo="Typo.caption" Class="mt-3">Choose among current runtimes and the 200 most recent stored runs. A refresh reads observed values; it does not create a simulation.</MudText>
+</MudPaper>
+@if (error != null) { <MudAlert Severity="Severity.Warning" Class="mb-4">@error</MudAlert> }
+@if (notice != null) { <MudAlert Severity="Severity.Info" Class="mb-4">@notice</MudAlert> }
+@if (runs.Count == 0 && !loading)
+{
+    <MudAlert Severity="Severity.Info">No simulation observations are available yet. <a href="/simulations">Create a simulation</a> or explore the <a href="/performance-baselines">reproducible benchmark results</a>.</MudAlert>
+}
+@if (selected != null)
+{
+    <MudText Typo="Typo.h5" Class="mb-2">@selected.Name</MudText>
+    <MudText Typo="Typo.body2" Class="mb-3">
+        @selected.ConsensusAlgorithm · @selected.NodeCount configured nodes · seed @(selected.RandomSeed?.ToString() ?? "not recorded") · @selected.Status
+        · source: @source · read at @(observedAt?.ToString("yyyy-MM-dd HH:mm:ss 'UTC'") ?? "unavailable")
+    </MudText>
+    <MudStack Row="true" Class="mb-4 flex-wrap" Spacing="2">
+        <MudButton Href="@($"/simulation/{selected.Id}")" Variant="Variant.Outlined">Open simulation</MudButton>
+        <MudButton Href="@($"/replay/{selected.Id}")" Variant="Variant.Outlined">Inspect trace replay</MudButton>
+        <MudButton Href="/compare" Variant="Variant.Outlined">Controlled comparison</MudButton>
+    </MudStack>
+    <MudAlert Severity="Severity.Info" Class="mb-4">
+        These are cumulative virtual-time engine observations, not physical network measurements. A running engine may have planned the current round ahead of the animated playhead; use the theatre to inspect individual events. TPS counts transactions on the current canonical chain, which may still reorganize. PoW/PoET finality labels mean configured settlement depth. Zero recorded violations do not prove security.
+    </MudAlert>
+    @if (metrics == null)
+    {
+        <MudAlert Severity="Severity.Warning">This run has no available engine metric snapshot. Older runs and interrupted runs may have no persisted results. No values are estimated.</MudAlert>
+    }
+    else
+    {
+        <MudGrid>
+            @foreach (var card in Cards)
+            {
+                <MudItem xs="12" sm="6" md="3">
+                    <MudPaper Outlined="true" Elevation="0" Class="pa-4 h-100">
+                        <MudText Typo="Typo.caption">@card.Label</MudText>
+                        <MudText Typo="Typo.h5">@ObservedMetricValues.Format(metrics, card.Key, card.Unit)</MudText>
+                    </MudPaper>
+                </MudItem>
+            }
+        </MudGrid>
+        <MudText Typo="Typo.h6" Class="mt-6 mb-2">@(HealthFocus ? "Finality, forks and recorded failures" : "Protocol observations")</MudText>
+        <MudSimpleTable Dense="true" Hover="true">
+            <thead><tr><th>Measure</th><th>Observed value</th><th>Interpretation</th></tr></thead>
+            <tbody>
+                @foreach (var item in Details)
+                {
+                    <tr><th scope="row">@item.Label</th><td>@ObservedMetricValues.Format(metrics, item.Key, item.Unit)</td><td>@item.Note</td></tr>
+                }
+                <tr><th scope="row">Modeled available nodes</th><td>@(availableNodes?.ToString() ?? "Unavailable")</td><td>Current runtime state; not inferred from historical node records.</td></tr>
+                <tr><th scope="row">Configured network latency</th><td>@selected.NetworkLatencyMs ms</td><td>Input setting, not a measured physical round-trip time.</td></tr>
+            </tbody>
+        </MudSimpleTable>
+        @if (ObservedMetricValues.Read(metrics, "safetyViolations") > 0)
+        {
+            <MudAlert Severity="Severity.Error" Class="mt-4">This run recorded a modeled safety violation. Inspect its trace, fault configuration and assumptions.</MudAlert>
+        }
+        @if (ObservedMetricValues.Read(metrics, "settledReverted") > 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">At least one block crossed the settlement threshold and later reverted. Probabilistic settlement is not unconditional irreversibility.</MudAlert>
+        }
+        @if (ObservedMetricValues.Read(metrics, "rounds") > 0 && ObservedMetricValues.Read(metrics, "successfulRounds") == 0)
+        {
+            <MudAlert Severity="Severity.Warning" Class="mt-4">No successful consensus round has been observed in this snapshot. Inspect quorum, fault, and network conditions.</MudAlert>
+        }
+    }
+    <MudAlert Severity="Severity.Info" Class="mt-4">
+        Physical memory use, real peer connectivity, operational uptime, confidence of finality, and an aggregate security score are not measured by this simulator. They are unavailable here. Alerts above describe recorded engine conditions; they are not an infrastructure monitoring service.
+    </MudAlert>
+}
+
+@code {
+    [Parameter] public bool HealthFocus { get; set; }
+    [Parameter] public Guid? InitialSimulationId { get; set; }
+    private List<SimulationRun> runs = [];
+    private SimulationRun? selected;
+    private Guid selectedId;
+    private Guid? previousParameter;
+    private Dictionary<string, object>? metrics;
+    private int? availableNodes;
+    private string source = "Unavailable";
+    private string? error, notice;
+    private DateTime? observedAt;
+    private bool loading, initialized, disposed, autoRefresh;
+    private readonly CancellationTokenSource shutdown = new();
+    private Task? refreshLoop;
+    private readonly (string Label, string Key, string Unit)[] Cards =
+    [ ("Canonical-chain throughput", "throughputTps", "tx/s"), ("Successful rounds", "successRate", "%"),
+      ("Finality / settlement lag p95", "finalityLagP95", "ms"), ("Canonical blocks", "blocks", "") ];
+    private readonly (string Label, string Key, string Unit, string Note)[] Details =
+    [
+        ("Planned rounds", "rounds", "", "Cumulative engine rounds; not wall-clock playback frames."),
+        ("Virtual duration", "virtualSeconds", "s", "The engine's simulated measurement window."),
+        ("Commit latency p50", "commitLatencyP50", "ms", "Median among successful observed rounds."),
+        ("Commit latency p95", "commitLatencyP95", "ms", "Tail among successful observed rounds; unavailable before a success."),
+        ("Finality / settlement lag p50", "finalityLagP50", "ms", "Observed canonical blocks reaching the configured finality or settlement rule."),
+        ("Finality / settlement lag p95", "finalityLagP95", "ms", "Unavailable when no block has reached that rule."),
+        ("Finalized / settled height", "finalizedHeight", "", "Protocol-specific rule; guarantees depend on assumptions."),
+        ("Orphan blocks", "orphans", "", "Observed losing branches; not a count of currently active forks."),
+        ("Reorganizations", "reorgs", "", "Recorded fork-choice changes."),
+        ("Maximum reorganization depth", "maxReorgDepth", "blocks", "Deepest observed change in this run."),
+        ("Modeled safety violations", "safetyViolations", "", "Recorded conflicting deterministic-finality outcomes."),
+        ("Settled blocks reverted", "settledReverted", "", "PoW/PoET settlement-threshold reversals."),
+        ("View changes", "viewChanges", "", "Protocol event count; zero may mean this protocol does not use views."),
+        ("Missed slots", "slotsMissed", "", "Observed missed scheduled production opportunities."),
+        ("Slashes", "slashes", "", "Modeled penalties, not real economic loss."),
+        ("Elections", "elections", "", "Modeled producer elections."),
+        ("Messages per canonical block", "messagesPerBlock", "", "Unavailable with no canonical block; no bandwidth cost is inferred."),
+        ("Leader Gini", "leaderGini", "", "Canonical block production across all configured nodes, including zero-win nodes."),
+        ("Leader entropy", "leaderEntropy", "bits", "Block-leader distribution, not operator independence."),
+        ("Cheater flagged at round", "cheaterFlaggedRound", "", "PoET statistical diagnostic, only available if a flag occurred.")
+    ];
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!initialized)
+        {
+            initialized = true; previousParameter = InitialSimulationId;
+            await Reload();
+            if (!disposed) refreshLoop = RefreshPeriodically();
+        }
+        else if (InitialSimulationId != previousParameter)
+        {
+            previousParameter = InitialSimulationId;
+            if (InitialSimulationId.HasValue) selectedId = InitialSimulationId.Value;
+            await Refresh();
+        }
+    }
+    private async Task Reload()
+    {
+        if (loading) return;
+        loading = true; error = null;
+        try
+        {
+            var active = (await Simulations.GetSimulationsAsync()).ToList();
+            try
+            {
+                using var scope = ScopeFactory.CreateScope();
+                var stored = await scope.ServiceProvider.GetRequiredService<ISimulationRunRepository>().GetRecentAsync(200);
+                runs = active.Concat(stored).DistinctBy(r => r.Id).OrderByDescending(r => r.CreatedAt).ToList();
+            }
+            catch { runs = active.OrderByDescending(r => r.CreatedAt).ToList(); error = "Stored runs could not be loaded. Available runtime observations are still shown."; }
+            if (selectedId == Guid.Empty) selectedId = InitialSimulationId ?? runs.FirstOrDefault()?.Id ?? Guid.Empty;
+            if (selectedId != Guid.Empty && runs.All(r => r.Id != selectedId))
+            {
+                using var scope = ScopeFactory.CreateScope();
+                var requested = await scope.ServiceProvider.GetRequiredService<ISimulationRunRepository>().GetByIdAsync(selectedId);
+                if (requested != null) runs.Insert(0, requested);
+            }
+        }
+        catch { error = "Simulation choices are unavailable. Check the application/database connection and refresh."; }
+        finally { loading = false; }
+        await Refresh();
+    }
+    private async Task SelectRun(Guid id) { selectedId = id; notice = null; await Refresh(); }
+    private async Task Refresh()
+    {
+        if (loading || disposed || selectedId == Guid.Empty) return;
+        loading = true;
+        try
+        {
+            var runtime = await Simulations.GetSimulationAsync(selectedId);
+            selected = runtime ?? runs.FirstOrDefault(r => r.Id == selectedId);
+            var observation = await Simulations.GetSimulationMetricsAsync(selectedId);
+            if (observation != null && observation.Engine.Count > 0)
+            {
+                metrics = new(observation.Engine); availableNodes = observation.ActiveNodes; source = "in-memory engine snapshot";
+            }
+            else
+            {
+                using var scope = ScopeFactory.CreateScope();
+                selected = await scope.ServiceProvider.GetRequiredService<ISimulationRunRepository>().GetByIdAsync(selectedId) ?? selected;
+                metrics = selected?.EngineVersion?.StartsWith("theatre-", StringComparison.Ordinal) == true && selected.Results?.Count > 0
+                    ? new(selected.Results) : null;
+                availableNodes = null; source = metrics == null ? "no engine results recorded" : "persisted engine results";
+            }
+            observedAt = DateTime.UtcNow;
+        }
+        catch { metrics = null; availableNodes = null; source = "Unavailable"; error = "The selected run could not be read. Refresh to retry; no replacement values have been generated."; }
+        finally { loading = false; }
+        if (!disposed) StateHasChanged();
+    }
+    private async Task RefreshPeriodically()
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(5));
+            while (await timer.WaitForNextTickAsync(shutdown.Token))
+                if (autoRefresh) await InvokeAsync(Refresh);
+        }
+        catch (OperationCanceledException) { }
+    }
+    private async Task Export()
+    {
+        if (selected == null || metrics == null) return;
+        var data = new { simulationId = selected.Id, selected.Name, protocol = selected.ConsensusAlgorithm.ToString(),
+            selected.EngineVersion, selected.RandomSeed, selected.NodeCount, selected.ByzantineNodeCount,
+            observedAt, source, metrics, availableNodes,
+            interpretation = "Cumulative virtual-time engine metrics. Finality means configured protocol finality/settlement. No physical network health, energy, uptime or security score is measured.",
+            legacyFlFields = "flRoundMs, when present, is consensus cadence only. flParticipants is a declared label; no FL workload or model training is measured." };
+        try { await Js.InvokeVoidAsync("downloadJsonString", JsonSerializer.Serialize(data, new JsonSerializerOptions { WriteIndented = true }), $"observed-{selected.Id}.json"); notice = "JSON download requested. The export includes its simulation identity, source, time, metrics and interpretation."; }
+        catch (JSException) { error = "The browser could not start the JSON download. Please retry."; }
+    }
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true; shutdown.Cancel();
+        if (refreshLoop != null) { try { await refreshLoop; } catch (OperationCanceledException) { } }
+        shutdown.Dispose();
+    }
+}

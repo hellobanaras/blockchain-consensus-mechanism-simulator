@@ -1,0 +1,68 @@
+{
+  "id": "poet-cheater",
+  "order": 6,
+  "title": "Catch the cheater",
+  "protocol": "PoET",
+  "level": "Advanced",
+  "minutes": 10,
+  "summary": "Every node draws a fair random wait inside a trusted enclave. One compromised enclave waits less — watch the win-share chart and the z-test flag it.",
+  "learn": "/learn/poet",
+  "objectives": [
+    "Explain PoET as a fair lottery of waiting times",
+    "Describe how statistical tests catch nodes that win too often",
+    "Relate enclave trust to PoET security"
+  ],
+  "run": {
+    "algorithm": "PoET",
+    "nodes": 8,
+    "byzantine": 1,
+    "seed": 16,
+    "latencyMs": 50,
+    "blockMs": 1000,
+    "rounds": 50,
+    "config": { "byzantineBehavior": "fastTimer" }
+  },
+  "steps": [
+    {
+      "id": "fair",
+      "type": "narrate",
+      "title": "A fair lottery",
+      "body": "Each node draws a wait from the same exponential distribution. The shortest wait wins and may publish a block. Watch the countdown bars drain.",
+      "playUntil": { "kind": "BlockFound" },
+      "explain": "{node} had the shortest wait and found block #{d.h}. Every node had a fair chance proportional to its honest wait."
+    },
+    {
+      "id": "p-flag",
+      "type": "predict",
+      "title": "Predict: too many wins",
+      "body": "One node's enclave is compromised and always draws short waits. What will the network do after enough blocks?",
+      "options": [
+        "Nothing — PoET has no defence",
+        "Ban the node immediately on the first win",
+        "A statistical test flags it once wins exceed the fair band"
+      ],
+      "answer": 2
+    },
+    {
+      "id": "flagged",
+      "type": "checkpoint",
+      "title": "Quarantined",
+      "body": "The win-share chart compares each node to the fair band. Watch for the quarantine badge.",
+      "watch": { "kind": "Flagged" },
+      "explain": "Node {node} won more than its fair share and was flagged after {d.wins} wins in {d.window} blocks (z = {d.z}). It can no longer lead.",
+      "reveal": "p-flag"
+    },
+    {
+      "id": "quiz",
+      "type": "quiz",
+      "title": "Trust model",
+      "body": "What must you trust for PoET to be fair?",
+      "options": [
+        "Every miner’s GPU",
+        "The enclave that draws each wait",
+        "A stake deposit"
+      ],
+      "answer": 1
+    }
+  ]
+}

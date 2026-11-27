@@ -1,0 +1,177 @@
+@page "/learn/glossary"
+@using Consensus.Core.Simulation.Teaching
+@using Consensus.Web.Services
+@implements IAsyncDisposable
+@inject GlossaryCatalog Catalog
+@inject LabCatalog Labs
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>Glossary · Tutorials · Consensus Lab</PageTitle>
+
+<div class="gp-page">
+    <nav class="gp-crumbs" aria-label="Breadcrumb">
+        <a href="/learn">Tutorials</a><span aria-hidden="true">/</span><span>Glossary</span>
+    </nav>
+
+    <header class="gp-head">
+        <span class="gp-kicker">Reference</span>
+        <h1>Glossary</h1>
+        <p class="gp-lede">
+            @Terms.Count terms used across the theatre, the tutorials and the labs. Underlined words anywhere
+            in the app show these definitions when you hover over, focus or tap them.
+        </p>
+    </header>
+
+    <div class="gp-tools">
+        <label class="gp-search">
+            <MudIcon Icon="@Icons.Material.Rounded.Search" Size="Size.Small" />
+            <input type="search" placeholder="Search terms and definitions" aria-label="Search the glossary"
+                   @bind="query" @bind:event="oninput" />
+        </label>
+        <div class="gp-topics" role="group" aria-label="Topic">
+            <button type="button" class="@(topic == null ? "on" : null)" aria-pressed="@(topic == null ? "true" : "false")" @onclick="() => topic = null">All</button>
+            @foreach (var name in Topics)
+            {
+                var value = name;
+                <button type="button" class="@(topic == value ? "on" : null)" aria-pressed="@(topic == value ? "true" : "false")" @onclick="() => topic = value">@value</button>
+            }
+        </div>
+        <p class="gp-count" aria-live="polite">@(Filtered.Count == Terms.Count ? $"{Terms.Count} terms" : $"{Filtered.Count} of {Terms.Count} terms")</p>
+    </div>
+
+    @if (Filtered.Count == 0)
+    {
+        <p class="gp-empty">No terms match “@query”.</p>
+    }
+
+    @foreach (var group in Filtered.GroupBy(t => t.Topic))
+    {
+        <section class="gp-group" aria-label="@group.Key">
+            <h2>@group.Key</h2>
+            <div class="gp-grid">
+                @foreach (var term in group)
+                {
+                    <article class="gp-entry @(term.Id == hit ? "hit" : null)" id="@term.Id">
+                        <h3><a href="@($"learn/glossary#{term.Id}")" @onclick="() => Show(term.Id)">@term.Term</a></h3>
+                        <p class="gp-short">@term.Short</p>
+                        @if (term.Long != null)
+                        {
+                            <p class="gp-long">@term.Long</p>
+                        }
+                        @if (term.See.Length > 0 || term.Lab != null || term.Learn != null)
+                        {
+                            <div class="gp-links">
+                                @foreach (var see in term.See.Select(Catalog.Current.Find).OfType<GlossaryTerm>())
+                                {
+                                    <a class="gp-see" href="@($"learn/glossary#{see.Id}")" @onclick="() => Show(see.Id)">@see.Term</a>
+                                }
+                                @if (term.Lab != null && LabTitle(term.Lab) is { } lab)
+                                {
+                                    <a class="gp-go" href="@($"/labs/{term.Lab}")"><MudIcon Icon="@Icons.Material.Rounded.Science" Size="Size.Small" />Try it: @lab</a>
+                                }
+                                @if (term.Learn != null && Tutorials.TryGetValue(term.Learn, out var tutorial))
+                                {
+                                    <a class="gp-go" href="@($"/learn/{term.Learn}")"><MudIcon Icon="@Icons.Material.Rounded.MenuBook" Size="Size.Small" />Read: @tutorial</a>
+                                }
+                            </div>
+                        }
+                    </article>
+                }
+            </div>
+        </section>
+    }
+</div>
+
+@code {
+    private static readonly Dictionary<string, string> Tutorials = new()
+    {
+        ["pow"] = "Proof of Work",
+        ["pos"] = "Proof of Stake",
+        ["dpos"] = "Delegated Proof of Stake",
+        ["pbft"] = "PBFT",
+        ["poet"] = "Proof of Elapsed Time"
+    };
+
+    private string query = "";
+    private string? topic;
+    private string? hit;
+    private bool reveal;
+    private bool smooth;
+    private IJSObjectReference? module;
+
+    protected override void OnInitialized()
+    {
+        hit = Fragment(Nav.Uri);
+        reveal = hit != null;
+        Nav.LocationChanged += OnLocationChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!reveal || hit == null) return;
+        reveal = false;
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/glossary.js");
+            await module.InvokeVoidAsync("reveal", hit, smooth);
+        }
+        catch (JSDisconnectedException) { }
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        if (!Nav.ToBaseRelativePath(e.Location).StartsWith("learn/glossary", StringComparison.OrdinalIgnoreCase)) return;
+        var id = Fragment(e.Location);
+        if (id == hit) return;
+        InvokeAsync(() =>
+        {
+            Show(id);
+            StateHasChanged();
+        });
+    }
+
+    // Blazor does not raise LocationChanged for links to a fragment on the same page, so links here call this too.
+    private void Show(string? id)
+    {
+        hit = id;
+        if (id != null && Catalog.Current.Find(id) is { } term && !Filtered.Contains(term))
+        {
+            topic = null;
+            query = "";
+        }
+        reveal = id != null;
+        smooth = true;
+    }
+
+    private static string? Fragment(string uri)
+    {
+        var at = uri.IndexOf('#');
+        return at < 0 || at == uri.Length - 1 ? null : Uri.UnescapeDataString(uri[(at + 1)..]);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        if (module == null) return;
+        try { await module.DisposeAsync(); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private IReadOnlyList<GlossaryTerm> Terms => Catalog.Current.Terms;
+    private IEnumerable<string> Topics => Terms.Select(t => t.Topic).Distinct();
+
+    private List<GlossaryTerm> Filtered => Terms
+        .Where(t => topic == null || t.Topic == topic)
+        .Where(t => Matches(t, query.Trim()))
+        .ToList();
+
+    private static bool Matches(GlossaryTerm term, string text) =>
+        text.Length == 0
+        || term.Term.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || term.Short.Contains(text, StringComparison.OrdinalIgnoreCase)
+        || (term.Long?.Contains(text, StringComparison.OrdinalIgnoreCase) ?? false)
+        || term.Match.Any(m => m.Contains(text, StringComparison.OrdinalIgnoreCase));
+
+    private string? LabTitle(string id) => id == "hash-chain" ? "Build a hash chain" : Labs.Find(id)?.Title;
+}

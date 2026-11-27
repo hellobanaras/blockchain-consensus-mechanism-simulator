@@ -1,0 +1,33 @@
+@inherits LayoutComponentBase
+@inject Consensus.Web.Services.ThemeService ThemeSvc
+@implements IDisposable
+
+@* Chrome-free layout for presenting the theatre on a projector. *@
+<MudThemeProvider Theme="@(ThemeSvc.IsDark ? Consensus.Web.Themes.AppTheme.Dark : Consensus.Web.Themes.AppTheme.Light)" IsDarkMode="@ThemeSvc.IsDark" />
+<MudPopoverProvider />
+<MudDialogProvider />
+<MudSnackbarProvider />
+
+<main style="min-height: 100vh; background: var(--mud-palette-background);">
+    @Body
+</main>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">🗙</span>
+</div>
+
+@code {
+    protected override void OnInitialized() => ThemeSvc.Changed += OnThemeChanged;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        await ThemeSvc.HydrateAsync(firstRender);
+        if (firstRender) StateHasChanged();
+    }
+
+    private void OnThemeChanged() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => ThemeSvc.Changed -= OnThemeChanged;
+}
