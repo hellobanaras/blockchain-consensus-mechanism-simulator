@@ -31,7 +31,7 @@ public class SimulationController : ControllerBase
     /// <param name="request">Simulation configuration parameters</param>
     /// <returns>Simulation details and status</returns>
     [HttpPost("start")]
-    [Authorize(Roles = "Admin,Operator")]
+    [Authorize(Policy = "CanRunSimulations")]
     [ProducesResponseType(typeof(StartSimulationResponse), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
@@ -159,7 +159,7 @@ public class SimulationController : ControllerBase
     /// <param name="simulationId">ID of the simulation to start</param>
     /// <returns>Success status</returns>
     [HttpPost("{simulationId:guid}/start")]
-    [Authorize(Roles = "Admin,Operator")]
+    [Authorize(Policy = "CanRunSimulations")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
@@ -210,7 +210,7 @@ public class SimulationController : ControllerBase
     /// <param name="simulationId">ID of the simulation to stop</param>
     /// <returns>Success status</returns>
     [HttpPost("{simulationId:guid}/stop")]
-    [Authorize(Roles = "Admin,Operator")]
+    [Authorize(Policy = "CanRunSimulations")]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     public async Task<IActionResult> StopSimulation(Guid simulationId)

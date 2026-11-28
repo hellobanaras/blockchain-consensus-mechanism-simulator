@@ -167,12 +167,11 @@ builder.Services.AddAuthorization(options =>
 {
     // Define role-based policies
     options.AddPolicy("ViewerOrHigher", policy => policy.RequireRole("Viewer", "Operator", "Admin"));
-    options.AddPolicy("OperatorOrHigher", policy => policy.RequireRole("Operator", "Admin"));
+    options.AddPolicy("CanRunSimulations", policy => policy.RequireRole(Consensus.Core.Constants.Roles.CanRunSimulations));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
     
     // Define permission-based policies
     options.AddPolicy("CanViewSimulations", policy => policy.RequireClaim("permission", "view_simulations"));
-    options.AddPolicy("CanRunSimulations", policy => policy.RequireClaim("permission", "run_simulations"));
     options.AddPolicy("CanManageUsers", policy => policy.RequireClaim("permission", "manage_users"));
 });
 

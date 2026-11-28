@@ -252,7 +252,7 @@
                                                         <li><a class="dropdown-item" href="/simulation/@simulation.Id" target="_blank">
                                                             <i class="bi bi-eye me-2"></i>View Details
                                                         </a></li>
-                                                        <AuthorizeView Policy="OperatorOrHigher" Context="operatorState">
+                                                        <AuthorizeView Policy="CanRunSimulations" Context="operatorState">
                                                             <li><button class="dropdown-item text-danger" @onclick="() => StopSimulation(simulation.Id)">
                                                                 <i class="bi bi-stop me-2"></i>Stop Simulation
                                                             </button></li>
@@ -429,7 +429,7 @@
     private async Task StopSimulation(Guid simulationId)
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        if (!(await Authorization.AuthorizeAsync(user, "OperatorOrHigher")).Succeeded) return;
+        if (!(await Authorization.AuthorizeAsync(user, "CanRunSimulations")).Succeeded) return;
         try
         {
             await SimulationService.StopSimulationAsync(simulationId);

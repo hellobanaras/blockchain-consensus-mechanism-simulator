@@ -8,7 +8,7 @@
     <MudNavLink Href="nodes" Icon="@Icons.Material.Filled.Hub">Simulation Nodes</MudNavLink>
     <MudNavLink Href="blocks" Icon="@Icons.Material.Filled.GridOn">Block Explorer</MudNavLink>
 
-    <AuthorizeView Roles="Admin,Operator">
+    <AuthorizeView Policy="CanRunSimulations">
         <MudNavLink Href="playground" Icon="@Icons.Material.Filled.Science">Protocol Playground</MudNavLink>
     </AuthorizeView>
 

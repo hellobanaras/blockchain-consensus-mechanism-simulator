@@ -49,6 +49,7 @@ builder.Services.AddAuthentication("DevAlwaysAllow")
     .AddScheme<AuthenticationSchemeOptions, DevAlwaysAllowAuthHandler>("DevAlwaysAllow", _ => { });
 builder.Services.AddAuthorization(options =>
 {
+    options.AddPolicy("CanRunSimulations", policy => policy.RequireRole(Consensus.Core.Constants.Roles.CanRunSimulations));
     options.FallbackPolicy = new AuthorizationPolicyBuilder("DevAlwaysAllow")
         .RequireAssertion(_ => true)
         .Build();

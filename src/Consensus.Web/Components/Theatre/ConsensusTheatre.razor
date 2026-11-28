@@ -63,7 +63,7 @@
     protected override async Task OnInitializedAsync()
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        canControl = Control ?? (user.IsInRole("Admin") || user.IsInRole("Operator"));
+        canControl = Control != false && Consensus.Core.Constants.Roles.CanRunSimulations.Any(user.IsInRole);
     }
 
     protected override void OnParametersSet()

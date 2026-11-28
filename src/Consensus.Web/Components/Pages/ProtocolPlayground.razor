@@ -9,6 +9,8 @@
 @using Consensus.Core.Simulation.Trace
 @using Consensus.Web.Components.Learning
 @using Consensus.Web.Components.Theatre
+@inject AuthenticationStateProvider AuthState
+@inject IAuthorizationService Authorization
 @inject NavigationManager Nav
 @inject Consensus.Web.Services.BenchTraceService Bench
 @inject ISimulationService Simulations
@@ -304,12 +306,12 @@
                         <input type="text" maxlength="40" placeholder="Name this setup" aria-label="Name for this setup" @bind="saveName" @bind:event="oninput" />
                         <button type="button" class="pg-button" disabled="@string.IsNullOrWhiteSpace(saveName)" @onclick="Save">Save</button>
                     </span>
-                    <AuthorizeView Policy="OperatorOrHigher">
+                    <AuthorizeView Policy="CanRunSimulations">
                         <Authorized>
                             <button type="button" class="pg-run" disabled="@starting" @onclick="RunLive">@(starting ? "Starting…" : "Run live")</button>
                         </Authorized>
                         <NotAuthorized>
-                            <a class="pg-signin" href="@($"Account/Login?returnUrl={Uri.EscapeDataString("/" + Link(setup.Key, pinned?.Key))}")">Sign in as an operator to run it live</a>
+                            <a class="pg-signin" href="@($"Account/Login?returnUrl={Uri.EscapeDataString("/" + Link(setup.Key, pinned?.Key))}")">Sign in to run it live</a>
                         </NotAuthorized>
                     </AuthorizeView>
                 </div>
@@ -570,6 +572,8 @@
 
     private async Task RunLive()
     {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (!(await Authorization.AuthorizeAsync(user, "CanRunSimulations")).Succeeded) return;
         starting = true;
         liveError = null;
         try

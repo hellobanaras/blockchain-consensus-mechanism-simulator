@@ -20,7 +20,7 @@ namespace Consensus.Web.Controllers;
 [Route("api/simulations/{id:guid}")]
 public class SimulationControlController : ControllerBase
 {
-    private const string Operator = "OperatorOrHigher";
+    private const string RunPolicy = "CanRunSimulations";
     private readonly ISimulationService _simulations;
 
     public SimulationControlController(ISimulationService simulations) => _simulations = simulations;
@@ -29,7 +29,7 @@ public class SimulationControlController : ControllerBase
     /// Creates a run on this host and (by default) starts it. <c>algorithm</c> takes a
     /// short name such as "PBFT" or "PoW"; enums may be names or numbers.
     /// </summary>
-    [HttpPost("/api/simulations"), Authorize(Policy = Operator)]
+    [HttpPost("/api/simulations"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Create([FromBody] JsonElement body, [FromQuery] bool start = true)
     {
         CreateSimulationRequest? request;
@@ -67,26 +67,26 @@ public class SimulationControlController : ControllerBase
             : Content(json, "application/json");
     }
 
-    [HttpPost("start"), Authorize(Policy = Operator)]
+    [HttpPost("start"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Start(Guid id) => Result(await _simulations.StartSimulationAsync(id), "start");
 
-    [HttpPost("stop"), Authorize(Policy = Operator)]
+    [HttpPost("stop"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Stop(Guid id) => Result(await _simulations.StopSimulationAsync(id), "stop");
 
-    [HttpPost("pause"), Authorize(Policy = Operator)]
+    [HttpPost("pause"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Pause(Guid id) => Result(await _simulations.PauseSimulationAsync(id), "pause");
 
-    [HttpPost("resume"), Authorize(Policy = Operator)]
+    [HttpPost("resume"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Resume(Guid id) => Result(await _simulations.ResumeSimulationAsync(id), "resume");
 
-    [HttpPost("step"), Authorize(Policy = Operator)]
+    [HttpPost("step"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Step(Guid id) => Result(await _simulations.StepSimulationAsync(id), "step");
 
-    [HttpPost("playback"), Authorize(Policy = Operator)]
+    [HttpPost("playback"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> Playback(Guid id, [FromBody] PlaybackRequest request) =>
         Result(await _simulations.SetPlaybackAsync(id, request.Rate, request.AutoPace, request.Batch), "change playback of");
 
-    [HttpPost("faults"), Authorize(Policy = Operator)]
+    [HttpPost("faults"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> InjectFault(Guid id, [FromBody] FaultCommand command)
     {
         if (!FaultTypes.All.Contains(command.Type))
@@ -94,7 +94,7 @@ public class SimulationControlController : ControllerBase
         return Result(await _simulations.InjectFaultAsync(id, command), "inject a fault into");
     }
 
-    [HttpPost("policies"), Authorize(Policy = Operator)]
+    [HttpPost("policies"), Authorize(Policy = RunPolicy)]
     public async Task<IActionResult> SetPolicy(Guid id, [FromBody] PolicyRequest request) =>
         Result(await _simulations.SetPolicyAsync(id, request.Key, request.Value), $"set policy '{request.Key}' on");
 

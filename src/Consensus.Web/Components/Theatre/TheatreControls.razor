@@ -10,7 +10,7 @@
     Live experiment controls beside the theatre: fault injection and protocol
     policy. Both are queued by the engine and applied at the next round start.
 *@
-<AuthorizeView Policy="OperatorOrHigher">
+<AuthorizeView Policy="CanRunSimulations">
     @if (header != null)
     {
         <MudPaper Elevation="0" Outlined="true" Class="pa-4">

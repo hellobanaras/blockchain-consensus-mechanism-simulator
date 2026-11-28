@@ -31,6 +31,7 @@ docker compose ps
 
 On a fresh local database, the example account is `admin@consensus-lab.dev` / `LocalTeaching2026!`.
 Set DEMO_ADMIN_PASSWORD before the first launch to choose a different seed password. Set QA_PASSWORD when browser checks use an existing account.
+Signed-in Viewer accounts have the same simulation controls as Operators, including starting and stopping shared experiments, changing policies and injecting faults. Account administration is restricted separately.
 Reading and scripted demonstrations are public; live experiments use the local account.
 Compose binds published ports to loopback because the bundled credentials and read API are
 for local teaching. PostgreSQL uses a persistent named volume on host port 5433.

@@ -68,7 +68,7 @@
             </MudButton>
             @if (simulation?.Status == SimulationStatus.Running)
             {
-                <AuthorizeView Policy="OperatorOrHigher" Context="operatorState">
+                <AuthorizeView Policy="CanRunSimulations" Context="operatorState">
                     <MudButton Variant="Variant.Filled" Color="Color.Error"
                                StartIcon="@Icons.Material.Filled.StopCircle"
                                Disabled="@isControllingSimulation"
@@ -721,21 +721,19 @@
     private async Task StopSimulation()
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        if (!(await Authorization.AuthorizeAsync(user, "OperatorOrHigher")).Succeeded) return;
+        if (!(await Authorization.AuthorizeAsync(user, "CanRunSimulations")).Succeeded) return;
         isControllingSimulation = true;
         try
         {
             var ok = await SimService.StopSimulationAsync(SimulationId);
-            await JSRuntime.InvokeVoidAsync("showToast",
-                ok ? "Simulation stopped" : "Simulation could not be stopped (already finished?)",
-                ok ? "info" : "warning");
+            Snackbar.Add(ok ? "Simulation stopped" : "Simulation has already finished", ok ? Severity.Info : Severity.Warning);
             // Refresh from the Api so the dashboard reflects the new Stopped status.
             await LoadSimulationAsync();
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to stop simulation {Id}", SimulationId);
-            await JSRuntime.InvokeVoidAsync("showToast", $"Stop failed: {ex.Message}", "error");
+            Snackbar.Add("Stop failed. Refresh the run and try again.", Severity.Error);
         }
         finally
         {
@@ -768,7 +766,7 @@
             var sim = await ApiClient.GetSimulationAsync(SimulationId);
             if (sim == null)
             {
-                await JSRuntime.InvokeVoidAsync("showToast", "Export failed: simulation not found", "error");
+                Snackbar.Add("The simulation could not be found for export.", Severity.Error);
                 return;
             }
             var json = JsonSerializer.Serialize(sim, new JsonSerializerOptions
@@ -778,13 +776,12 @@
             });
             var filename = $"simulation-{SimulationId:N}.json";
             await JSRuntime.InvokeVoidAsync("downloadJsonString", json, filename);
-            await JSRuntime.InvokeVoidAsync("showToast", $"Downloaded {filename}", "success");
+            Snackbar.Add($"Downloaded {filename}", Severity.Success);
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to export simulation {Id}", SimulationId);
-            try { await JSRuntime.InvokeVoidAsync("showToast", $"Export failed: {ex.Message}", "error"); }
-            catch { /* circuit may be mid-reset; toast not critical */ }
+            Snackbar.Add("Export failed. Refresh the run and try again.", Severity.Error);
         }
         finally
         {

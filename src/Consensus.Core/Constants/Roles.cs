@@ -6,7 +6,7 @@ namespace Consensus.Core.Constants;
 public static class Roles
 {
     /// <summary>
-    /// Viewer role - read-only access
+    /// Reviewer role - can operate shared simulations
     /// </summary>
     public const string Viewer = "Viewer";
     
@@ -28,7 +28,7 @@ public static class Roles
     /// <summary>
     /// Roles that can run simulations
     /// </summary>
-    public static readonly string[] CanRunSimulations = { Operator, Admin };
+    public static readonly string[] CanRunSimulations = { Viewer, Operator, Admin };
 
     /// <summary>
     /// Roles that can manage users
@@ -84,20 +84,16 @@ public static class Permissions
         ViewAnalytics,
         ViewBlocks,
         SearchBlocks,
-        ViewPlayground
-    };
-
-    /// <summary>
-    /// Default permissions for Operator role (includes Viewer permissions)
-    /// </summary>
-    public static readonly string[] OperatorPermissions = ViewerPermissions.Concat(new[] {
+        ViewPlayground,
         CreateSimulations,
         UpdateSimulations,
         StartSimulations,
         StopSimulations,
         ExportAnalytics,
         UpdatePlayground
-    }).ToArray();
+    };
+
+    public static readonly string[] OperatorPermissions = ViewerPermissions;
 
     /// <summary>
     /// Default permissions for Admin role (includes all permissions)

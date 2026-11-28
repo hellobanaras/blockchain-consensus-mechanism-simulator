@@ -35,7 +35,7 @@
                 </MudLink>
             </MudText>
         </MudStack>
-        <AuthorizeView Roles="Admin,Operator">
+        <AuthorizeView Policy="CanRunSimulations">
             <Authorized>
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large"
                            StartIcon="@Icons.Material.Filled.Add"
@@ -44,7 +44,7 @@
                 </MudButton>
             </Authorized>
             <NotAuthorized>
-                <MudTooltip Text="Admin or Operator role required">
+                <MudTooltip Text="Sign in with a simulator account">
                     <MudButton Variant="Variant.Outlined" Disabled="true" Size="Size.Large"
                                StartIcon="@Icons.Material.Filled.Lock">
                         New Simulation
@@ -165,7 +165,7 @@
                             </MudTooltip>
                             @if (context.Status == SimulationStatus.Running)
                             {
-                                <AuthorizeView Policy="OperatorOrHigher" Context="operatorState">
+                                <AuthorizeView Policy="CanRunSimulations" Context="operatorState">
                                     <MudTooltip Text="Stop">
                                         <MudIconButton Icon="@Icons.Material.Filled.StopCircle" Size="Size.Small"
                                                        Color="Color.Error"
@@ -192,7 +192,7 @@
                 <MudIcon Icon="@Icons.Material.Filled.PlayCircleOutline" Size="Size.Large" Color="Color.Default" />
                 <MudText Typo="Typo.h6">No simulations yet</MudText>
                 <MudText Typo="Typo.body2" Color="Color.Default">Create your first consensus simulation to get started.</MudText>
-                <AuthorizeView Roles="Admin,Operator">
+                <AuthorizeView Policy="CanRunSimulations">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" Class="mt-2"
                                StartIcon="@Icons.Material.Filled.Add"
                                OnClick="ShowCreateSimulationModal">
@@ -449,6 +449,8 @@
 
     private async Task CreateSimulation()
     {
+        var user = (await AuthState.GetAuthenticationStateAsync()).User;
+        if (!(await Authorization.AuthorizeAsync(user, "CanRunSimulations")).Succeeded) return;
         createSimulationError = null;
         if (string.IsNullOrWhiteSpace(newSimulationName))
         {
@@ -520,7 +522,7 @@
     private async Task StopSimulation(Guid simulationId)
     {
         var user = (await AuthState.GetAuthenticationStateAsync()).User;
-        if (!(await Authorization.AuthorizeAsync(user, "OperatorOrHigher")).Succeeded) return;
+        if (!(await Authorization.AuthorizeAsync(user, "CanRunSimulations")).Succeeded) return;
         try
         {
             var ok = await SimulationService.StopSimulationAsync(simulationId);
