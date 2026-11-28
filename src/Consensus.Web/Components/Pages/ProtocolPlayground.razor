@@ -19,6 +19,13 @@
 
 <PageTitle>Playground · Consensus Lab</PageTitle>
 
+@if (!canRun)
+{
+    <h1>Protocol Playground</h1>
+    <p>Browse the <a href="/performance-baselines">measured protocol comparisons</a> and <a href="/simulations">recorded runs</a>. Custom experiments require an approved account.</p>
+}
+else
+{
 <div class="bench-page" data-ready="@Pressed(interactive)" data-setup="@setup.Key"
      data-requested-setup="@Key" data-requested-reference="@Vs" inert="@(!interactive)">
     <header class="pg-head">
@@ -328,7 +335,10 @@
     </div>
 </div>
 
+}
+
 @code {
+    private bool canRun;
     private const string Store = "consensus-lab.playground";
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -421,6 +431,8 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        canRun = (await Authorization.AuthorizeAsync((await AuthState.GetAuthenticationStateAsync()).User, "CanRunSimulations")).Succeeded;
+        if (!canRun) return;
         var next = BenchSetup.TryParse(Key, out var parsed)
             ? parsed.Normalize()
             : BenchSetup.Default(ConsensusAlgorithm.PracticalByzantineFaultTolerance);

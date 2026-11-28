@@ -64,7 +64,7 @@ configuration for an Internet-facing service.
 
 ## Development demo on Bharat Medha
 
-The reviewer URL is <https://consensus.bharatmedha.com>. It serves the same development Web container and PostgreSQL volume as <http://localhost:8080>. The tunnel reaches only the password-protected Web gateway. The API and database keep their loopback host bindings.
+The reviewer URL is <https://consensus.bharatmedha.com>. It serves the same development Web container and PostgreSQL volume as <http://localhost:8080>. The tunnel reaches only the Web gateway. The API and database keep their loopback host bindings.
 
 On the configured Mac, run from the repository root:
 
@@ -74,9 +74,9 @@ docker compose -f docker-compose.yml -f docker-compose.tunnel.yml up -d --build 
 docker compose -f docker-compose.yml -f docker-compose.tunnel.yml ps
 ```
 
-Use the browser prompt credentials from the private local file `~/.config/consensus-simulator/reviewer-access.txt`. The application's own role-based login follows for restricted pages. Give the gateway password only to trusted reviewers who may see the development data. The data and controls are shared with the local instance.
+Public reading is available immediately. To approve a registered account, sign in as an administrator, open **Simulation approvals** and enter the registered email. The reviewer signs out and back in to receive the new role. Reviewers, Operators and Admins can all operate shared runs.
 
-The gateway uses `~/.config/consensus-simulator/reviewer.htpasswd`. The connector uses the dedicated tunnel credential in `~/.cloudflared/` identified by the tunnel configuration. Preserve these files privately when moving the deployment. Cloudflare DNS in the **bharatmedha.com** zone contains a proxied CNAME named `consensus` targeting the tunnel UUID at `cfargotunnel.com`. The local cloudflared management certificate defaults to another zone. Manage this hostname in the Bharat Medha zone.
+The connector uses the dedicated tunnel credential in `~/.cloudflared/` identified by the tunnel configuration. Preserve this credential privately when moving the deployment. Cloudflare DNS in the **bharatmedha.com** zone contains a proxied CNAME named `consensus` targeting the tunnel UUID at `cfargotunnel.com`. The local cloudflared management certificate defaults to another zone. Manage this hostname in the Bharat Medha zone.
 
 To take only remote access offline while leaving the development application running:
 

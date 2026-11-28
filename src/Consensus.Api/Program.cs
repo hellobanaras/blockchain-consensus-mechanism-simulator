@@ -1,19 +1,14 @@
+using Microsoft.AspNetCore.DataProtection;
 using Consensus.Core.Interfaces;
 using Consensus.Core.Repositories;
 using Consensus.Core.Services;
 using Consensus.Data;
 using Consensus.Data.Repositories;
-using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.IdentityModel.Tokens;
-using System.Security.Claims;
-using System.Text.Encodings.Web;
-using Microsoft.Extensions.Options;
-using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddDataProtection().DisableAutomaticKeyGeneration();
 
 // ─── Database ────────────────────────────────────────────────────────────────
 builder.Services.AddDbContext<ConsensusDbContext>(options =>
@@ -42,17 +37,20 @@ builder.Services.AddScoped<ISimulationService, DbBackedSimulationService>();
 builder.Services.AddScoped<ISimulationResultsExportService, SimulationResultsExportService>();
 builder.Services.AddScoped<ISimulationMetricsService, SimulationMetricsService>();
 
-// ─── Authentication (permissive in dev so [Authorize] resolves without JWT) ──
-// Production should swap this for the same Identity scheme Web uses or a shared
-// JWT issuer. For the thesis demo, the Api is internal to the compose network.
-builder.Services.AddAuthentication("DevAlwaysAllow")
-    .AddScheme<AuthenticationSchemeOptions, DevAlwaysAllowAuthHandler>("DevAlwaysAllow", _ => { });
+// Web issues the application cookie. Both development containers use the same
+// content root and key ring so the API can authenticate that identity.
+builder.Services.AddIdentity<Consensus.Core.Entities.ApplicationUser, Consensus.Core.Entities.ApplicationRole>()
+    .AddEntityFrameworkStores<ConsensusDbContext>();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.Events.OnRedirectToLogin = context => { context.Response.StatusCode = 401; return Task.CompletedTask; };
+    options.Events.OnRedirectToAccessDenied = context => { context.Response.StatusCode = 403; return Task.CompletedTask; };
+});
 builder.Services.AddAuthorization(options =>
 {
     options.AddPolicy("CanRunSimulations", policy => policy.RequireRole(Consensus.Core.Constants.Roles.CanRunSimulations));
-    options.FallbackPolicy = new AuthorizationPolicyBuilder("DevAlwaysAllow")
-        .RequireAssertion(_ => true)
-        .Build();
+    options.FallbackPolicy = new AuthorizationPolicyBuilder()
+        .RequireRole(Consensus.Core.Constants.Roles.CanRunSimulations).Build();
 });
 
 // ─── MVC + OpenAPI ───────────────────────────────────────────────────────────
@@ -140,30 +138,3 @@ app.Run();
 
 // Make Program accessible for integration tests.
 public partial class Program { }
-
-// Permissive auth handler used in dev to satisfy [Authorize] attributes without
-// requiring an Identity round-trip. Stamps every request as an anonymous "Admin"
-// so role-gated read endpoints work; replace with JWT for production.
-internal sealed class DevAlwaysAllowAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
-{
-    public DevAlwaysAllowAuthHandler(
-        IOptionsMonitor<AuthenticationSchemeOptions> options,
-        ILoggerFactory logger,
-        UrlEncoder encoder)
-        : base(options, logger, encoder) { }
-
-    protected override Task<AuthenticateResult> HandleAuthenticateAsync()
-    {
-        var claims = new[]
-        {
-            new Claim(ClaimTypes.Name, "dev-anonymous"),
-            new Claim(ClaimTypes.Role, "Admin"),
-            new Claim(ClaimTypes.Role, "Operator"),
-            new Claim(ClaimTypes.Role, "Viewer"),
-        };
-        var identity = new ClaimsIdentity(claims, Scheme.Name);
-        var principal = new ClaimsPrincipal(identity);
-        var ticket = new AuthenticationTicket(principal, Scheme.Name);
-        return Task.FromResult(AuthenticateResult.Success(ticket));
-    }
-}

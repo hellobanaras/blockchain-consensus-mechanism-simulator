@@ -9,6 +9,7 @@ namespace Consensus.Web.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
+[Microsoft.AspNetCore.Authorization.AllowAnonymous]
 [Produces("application/json")]
 public class SimulationsController : ControllerBase
 {

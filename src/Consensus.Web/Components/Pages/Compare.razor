@@ -5,11 +5,20 @@
 @using Consensus.Core.Simulation.Trace
 @using Consensus.Web.Components.Learning
 @using Consensus.Web.Components.Theatre
+@inject AuthenticationStateProvider AuthState
+@inject IAuthorizationService Authorization
 @inject NavigationManager Nav
 @inject Consensus.Web.Services.CompareTraceService Traces
 
 <PageTitle>Compare protocols · Consensus Lab</PageTitle>
 
+@if (!canRun)
+{
+    <h1>Compare protocols</h1>
+    <p>Browse the <a href="/performance-baselines">measured protocol comparisons</a> and <a href="/simulations">recorded runs</a>. Custom experiments require an approved account.</p>
+}
+else
+{
 <div class="compare-page">
     <header class="cp-head">
         <span class="cp-kicker">Side by side</span>
@@ -166,7 +175,10 @@
     </details>
 </div>
 
+}
+
 @code {
+    private bool canRun;
     private static readonly ConsensusAlgorithm[] AllProtocols =
     [
         ConsensusAlgorithm.PracticalByzantineFaultTolerance, ConsensusAlgorithm.ProofOfWork, ConsensusAlgorithm.ProofOfStake,
@@ -217,8 +229,10 @@
     private ComparisonSetup Draft => new(
         AllProtocols.Where(draft.Contains).ToList(), nodes, latency, block, Math.Clamp(seed, 0, 999_999), seconds, scenario);
 
-    protected override void OnParametersSet()
+    protected override async Task OnParametersSetAsync()
     {
+        canRun = (await Authorization.AuthorizeAsync((await AuthState.GetAuthenticationStateAsync()).User, "CanRunSimulations")).Succeeded;
+        if (!canRun) return;
         var next = ComparisonSetup.TryParse(Key, out var parsed) ? parsed : ComparisonSetup.Default;
         if (next.Key == setup.Key && rows.Count > 0) return;
         setup = next;

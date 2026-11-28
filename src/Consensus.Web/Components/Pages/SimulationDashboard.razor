@@ -19,7 +19,6 @@
 @inject Consensus.Core.Services.IAnalyticsService Analytics
 @inject ISnackbar Snackbar
 @implements IAsyncDisposable
-@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
 
 <PageTitle>@(simulation?.Name ?? "Simulation") · Consensus Lab</PageTitle>
 

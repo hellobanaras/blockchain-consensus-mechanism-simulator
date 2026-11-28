@@ -12,7 +12,6 @@ namespace Consensus.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
-[Authorize(Roles = "Admin,Operator,Viewer")]
 public class AnalyticsController : ControllerBase
 {
     private readonly IAnalyticsService _analyticsService;
@@ -62,6 +61,7 @@ public class AnalyticsController : ControllerBase
     /// <param name="includeNodeStats">Include detailed node statistics</param>
     /// <param name="includeTimeSeries">Include time-series data</param>
     /// <returns>Analytics summary</returns>
+    [AllowAnonymous]
     [HttpGet("summary")]
     [ProducesResponseType(typeof(AnalyticsSummary), 200)]
     [ProducesResponseType(400)]
@@ -102,6 +102,7 @@ public class AnalyticsController : ControllerBase
     /// </summary>
     /// <param name="simulationId">Simulation ID</param>
     /// <returns>Node winner distribution statistics</returns>
+    [AllowAnonymous]
     [HttpGet("simulations/{simulationId:guid}/winners")]
     [ProducesResponseType(typeof(Dictionary<string, NodeWinnerStats>), 200)]
     [ProducesResponseType(404)]
@@ -133,6 +134,7 @@ public class AnalyticsController : ControllerBase
     /// Get performance metrics by consensus algorithm
     /// </summary>
     /// <returns>Algorithm performance metrics</returns>
+    [AllowAnonymous]
     [HttpGet("algorithms/performance")]
     [ProducesResponseType(typeof(Dictionary<string, AlgorithmPerformanceMetrics>), 200)]
     [ProducesResponseType(500)]
@@ -163,6 +165,7 @@ public class AnalyticsController : ControllerBase
     /// <param name="endDate">End date (ISO 8601 format)</param>
     /// <param name="bucketMinutes">Time bucket size in minutes (default: 30)</param>
     /// <returns>Time-series data points</returns>
+    [AllowAnonymous]
     [HttpGet("timeseries")]
     [ProducesResponseType(typeof(List<TimeSeriesDataPoint>), 200)]
     [ProducesResponseType(400)]
@@ -256,6 +259,7 @@ public class AnalyticsController : ControllerBase
     /// Get export formats available for analytics data
     /// </summary>
     /// <returns>Available export formats</returns>
+    [AllowAnonymous]
     [HttpGet("export/formats")]
     [ProducesResponseType(200)]
     public IActionResult GetExportFormats()
@@ -273,6 +277,7 @@ public class AnalyticsController : ControllerBase
     /// Health check endpoint for analytics service
     /// </summary>
     /// <returns>Service health status</returns>
+    [AllowAnonymous]
     [HttpGet("health")]
     [ProducesResponseType(200)]
     [ProducesResponseType(503)]

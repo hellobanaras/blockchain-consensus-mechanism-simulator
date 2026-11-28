@@ -11,7 +11,6 @@ namespace Consensus.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/[controller]")]
-[Authorize]
 public class SimulationResultsController : ControllerBase
 {
     private readonly ILogger<SimulationResultsController> _logger;
@@ -31,6 +30,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Get current metrics for an active simulation
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/metrics")]
     public async Task<ActionResult<DetailedSimulationMetrics>> GetCurrentMetrics(Guid simulationId)
     {
@@ -53,6 +53,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Get comprehensive simulation summary
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/summary")]
     public async Task<ActionResult<SimulationSummary>> GetSimulationSummary(Guid simulationId)
     {
@@ -75,6 +76,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Get round metrics for a simulation
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/rounds")]
     public async Task<ActionResult<List<RoundMetrics>>> GetRoundMetrics(
         Guid simulationId, 
@@ -99,6 +101,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Get node performance metrics for a simulation
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/nodes")]
     public async Task<ActionResult<List<NodeMetrics>>> GetNodeMetrics(Guid simulationId)
     {
@@ -162,6 +165,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Generate and download a simulation report
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/report")]
     public async Task<IActionResult> GenerateReport(
         Guid simulationId,
@@ -217,6 +221,7 @@ public class SimulationResultsController : ControllerBase
     /// <summary>
     /// Get real-time metrics updates for live monitoring
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("{simulationId}/live")]
     public async Task<ActionResult<LiveMetricsUpdate>> GetLiveMetrics(Guid simulationId)
     {

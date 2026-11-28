@@ -1,6 +1,5 @@
 @page "/present/{SimulationId:guid}"
 @layout Consensus.Web.Components.Layout.TheatreLayout
-@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
 @inject Consensus.Core.Interfaces.ISimulationService SimService
 @inject Consensus.Web.Services.IConsensusApiClient ApiClient
 

@@ -8,7 +8,6 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Mvc
 @attribute [AllowAnonymous]
-@attribute [IgnoreAntiforgeryToken]
 @attribute [ExcludeFromInteractiveRouting]
 @inject SignInManager<ApplicationUser> SignInManager
 @inject NavigationManager Navigation
@@ -89,7 +88,7 @@
 
             <MudText Typo="Typo.body2" Align="Align.Center">
                 Don't have an account?
-                <MudLink Href="@($"/Account/Register{(string.IsNullOrEmpty(ReturnUrl) ? "" : $"?returnUrl={ReturnUrl}")}")">
+                <MudLink Href="@($"/Account/Register{(string.IsNullOrEmpty(ReturnUrl) ? "" : $"?returnUrl={Uri.EscapeDataString(LocalReturnUrl)}")}")">
                     Create one
                 </MudLink>
             </MudText>
@@ -137,11 +136,13 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
+    private string LocalReturnUrl => Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/";
+
     protected override async Task OnInitializedAsync()
     {
         if (HttpContext?.User?.Identity?.IsAuthenticated == true)
         {
-            Navigation.NavigateTo(ReturnUrl ?? "/");
+            Navigation.NavigateTo(LocalReturnUrl);
         }
     }
 
@@ -156,16 +157,16 @@
         try
         {
             var result = await SignInManager.PasswordSignInAsync(
-                Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+                Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: true);
 
             if (result.Succeeded)
             {
                 Logger.LogInformation("User {Email} logged in successfully.", Input.Email);
-                redirectUrl = string.IsNullOrEmpty(ReturnUrl) ? "/" : ReturnUrl;
+                redirectUrl = LocalReturnUrl;
             }
             else if (result.RequiresTwoFactor)
             {
-                redirectUrl = $"/Account/LoginWith2fa?returnUrl={ReturnUrl}";
+                redirectUrl = $"/Account/LoginWith2fa?returnUrl={Uri.EscapeDataString(LocalReturnUrl)}";
             }
             else if (result.IsLockedOut)
             {

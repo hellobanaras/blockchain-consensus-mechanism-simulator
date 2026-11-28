@@ -147,12 +147,14 @@ public class SimulationRun
     /// <summary>
     /// ID of the user who created this simulation
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public string? CreatedById { get; set; }
 
     // Navigation properties
     /// <summary>
     /// User who created this simulation
     /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public virtual ApplicationUser? CreatedBy { get; set; }
     public virtual ICollection<Node> Nodes { get; set; } = new List<Node>();
     public virtual ICollection<Block> Blocks { get; set; } = new List<Block>();

@@ -114,7 +114,7 @@ public class ExceptionHandlingMiddleware
             Type = GetProblemTypeUri(statusCode),
             Title = title,
             Status = statusCode,
-            Detail = exception.Message,
+            Detail = statusCode >= 500 ? "The request could not be completed." : exception.Message,
             Instance = context.Request.Path,
             TraceId = Activity.Current?.Id ?? context.TraceIdentifier,
             Timestamp = DateTime.UtcNow
@@ -238,7 +238,7 @@ public class ApiValidationMiddleware
     public async Task InvokeAsync(HttpContext context)
     {
         // Skip validation for certain paths
-        if (ShouldSkipValidation(context.Request.Path))
+        if (ShouldSkipValidation(context.Request.Path) || context.GetEndpoint()?.Metadata.GetMetadata<Microsoft.AspNetCore.Authorization.IAllowAnonymous>() != null)
         {
             await _next(context);
             return;

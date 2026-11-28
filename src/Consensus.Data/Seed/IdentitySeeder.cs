@@ -50,7 +50,8 @@ public class IdentitySeeder
     {
         var rolesToSeed = new[]
         {
-            new { Name = Roles.Viewer, Description = "Reviewer access to run simulations, change protocol settings, and export results", Permissions = Permissions.ViewerPermissions },
+            new { Name = Roles.Viewer, Description = "Read-only access to simulation results", Permissions = Permissions.ViewerPermissions },
+            new { Name = Roles.Reviewer, Description = "Approved to operate shared simulations", Permissions = Permissions.OperatorPermissions },
             new { Name = Roles.Operator, Description = "Can run simulations, export data, and modify protocol settings", Permissions = Permissions.OperatorPermissions },
             new { Name = Roles.Admin, Description = "Full system access including user management and system administration", Permissions = Permissions.AdminPermissions }
         };
@@ -186,20 +187,8 @@ public class IdentitySeeder
         {
             _logger.LogInformation("Default admin user already exists: {Email}", defaultAdminEmail);
             
-            // Ensure admin user has the Admin role
-            if (!await userManager.IsInRoleAsync(existingAdmin, Roles.Admin))
-            {
-                var roleResult = await userManager.AddToRoleAsync(existingAdmin, Roles.Admin);
-                if (roleResult.Succeeded)
-                {
-                    _logger.LogInformation("Added Admin role to existing admin user");
-                }
-                else
-                {
-                    _logger.LogError("Failed to add Admin role to existing admin user: {Errors}", 
-                        string.Join(", ", roleResult.Errors.Select(e => e.Description)));
-                }
-            }
+            // Role changes require an explicit administrator decision. An
+            // existing account's email alone never grants administrator rights.
         }
     }
 }

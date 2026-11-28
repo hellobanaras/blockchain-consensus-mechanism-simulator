@@ -17,7 +17,6 @@
 @inject IServiceScopeFactory ScopeFactory
 @inject ILogger<Simulations> Logger
 @inject ISnackbar Snackbar
-@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
 @implements IDisposable
 
 <PageTitle>Simulations · Consensus Lab</PageTitle>
@@ -44,12 +43,13 @@
                 </MudButton>
             </Authorized>
             <NotAuthorized>
-                <MudTooltip Text="Sign in with a simulator account">
+                <MudStack Spacing="1"><MudText Typo="Typo.body2">Read-only access. An administrator can approve your account to run simulations.</MudText>
+                <MudTooltip Text="Simulation controls require administrator approval">
                     <MudButton Variant="Variant.Outlined" Disabled="true" Size="Size.Large"
                                StartIcon="@Icons.Material.Filled.Lock">
                         New Simulation
                     </MudButton>
-                </MudTooltip>
+                </MudTooltip></MudStack>
             </NotAuthorized>
         </AuthorizeView>
     </MudStack>

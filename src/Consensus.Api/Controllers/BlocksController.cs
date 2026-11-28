@@ -12,7 +12,6 @@ namespace Consensus.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
-[Authorize(Roles = "Admin,Operator,Viewer")]
 public class BlocksController : ControllerBase
 {
     private readonly IBlockRepository _blockRepository;
@@ -42,6 +41,7 @@ public class BlocksController : ControllerBase
     /// <param name="pageSize">Page size (max 100)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Paginated list of block summaries</returns>
+    [AllowAnonymous]
     [HttpGet]
     public async Task<ActionResult<ListBlocksResponse>> GetBlocks(
         [FromQuery] Guid? simulationId = null,
@@ -112,6 +112,7 @@ public class BlocksController : ControllerBase
     /// <param name="id">Block identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Detailed block information</returns>
+    [AllowAnonymous]
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<BlockDetail>> GetBlock(Guid id, CancellationToken cancellationToken = default)
     {
@@ -141,6 +142,7 @@ public class BlocksController : ControllerBase
     /// <param name="hash">Block hash</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Block information</returns>
+    [AllowAnonymous]
     [HttpGet("hash/{hash}")]
     public async Task<ActionResult<BlockDetail>> GetBlockByHash(string hash, CancellationToken cancellationToken = default)
     {
@@ -179,6 +181,7 @@ public class BlocksController : ControllerBase
     /// <param name="blockNumber">Block number</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Block information</returns>
+    [AllowAnonymous]
     [HttpGet("simulation/{simulationId:guid}/block/{blockNumber:long}")]
     public async Task<ActionResult<BlockDetail>> GetBlockByNumber(
         Guid simulationId, long blockNumber, CancellationToken cancellationToken = default)
@@ -217,6 +220,7 @@ public class BlocksController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Latest block information</returns>
+    [AllowAnonymous]
     [HttpGet("simulation/{simulationId:guid}/latest")]
     public async Task<ActionResult<BlockDetail>> GetLatestBlock(Guid simulationId, CancellationToken cancellationToken = default)
     {
@@ -251,6 +255,7 @@ public class BlocksController : ControllerBase
     /// <param name="limit">Maximum number of results (default: 10, max: 50)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>List of matching block summaries</returns>
+    [AllowAnonymous]
     [HttpGet("search")]
     public async Task<ActionResult<IReadOnlyList<BlockSummary>>> SearchBlocks(
         [FromQuery] [Required] string q,
@@ -283,6 +288,7 @@ public class BlocksController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Block statistics</returns>
+    [AllowAnonymous]
     [HttpGet("simulation/{simulationId:guid}/statistics")]
     public async Task<ActionResult<BlockStatistics>> GetBlockStatistics(Guid simulationId, CancellationToken cancellationToken = default)
     {
@@ -309,6 +315,7 @@ public class BlocksController : ControllerBase
     /// existed, so the call returned 404 and the page rendered all-zero
     /// summary cards (despite the block list view showing real rows).
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("statistics")]
     public async Task<ActionResult<BlockStatistics>> GetBlockStatisticsByQuery(
         [FromQuery] Guid? simulationId = null,
@@ -334,6 +341,7 @@ public class BlocksController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Chain information</returns>
+    [AllowAnonymous]
     [HttpGet("simulation/{simulationId:guid}/chain-info")]
     public async Task<ActionResult<ChainInfo>> GetChainInfo(Guid simulationId, CancellationToken cancellationToken = default)
     {
@@ -361,6 +369,7 @@ public class BlocksController : ControllerBase
     /// <param name="pageSize">Page size (max 50)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Paginated blocks proposed by the node</returns>
+    [AllowAnonymous]
     [HttpGet("proposer/{nodeId:guid}")]
     public async Task<ActionResult<object>> GetBlocksByProposer(
         Guid nodeId,

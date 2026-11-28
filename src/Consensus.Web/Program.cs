@@ -41,7 +41,7 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents(options =>
     {
         // Configure for container environment
-        options.DetailedErrors = builder.Environment.IsDevelopment();
+        options.DetailedErrors = false;
         options.DisconnectedCircuitMaxRetained = 100;
         options.DisconnectedCircuitRetentionPeriod = TimeSpan.FromMinutes(3);
         options.JSInteropDefaultCallTimeout = TimeSpan.FromMinutes(1);
@@ -71,7 +71,6 @@ builder.Services.AddDbContext<ConsensusDbContext>(options =>
     options.UseNpgsql(connectionString);
     if (builder.Environment.IsDevelopment())
     {
-        options.EnableSensitiveDataLogging();
         options.EnableDetailedErrors();
     }
 });
@@ -79,10 +78,6 @@ builder.Services.AddDbContext<ConsensusDbContext>(options =>
 // Configure SignalR for Blazor Server and custom hubs
 builder.Services.AddSignalR(options =>
 {
-    if (builder.Environment.IsDevelopment())
-    {
-        options.EnableDetailedErrors = true;
-    }
     options.MaximumReceiveMessageSize = 102400; // 100KB
     options.StreamBufferCapacity = 10;
     options.ClientTimeoutInterval = TimeSpan.FromSeconds(60);
@@ -166,7 +161,6 @@ builder.Services.AddCascadingAuthenticationState();
 builder.Services.AddAuthorization(options =>
 {
     // Define role-based policies
-    options.AddPolicy("ViewerOrHigher", policy => policy.RequireRole("Viewer", "Operator", "Admin"));
     options.AddPolicy("CanRunSimulations", policy => policy.RequireRole(Consensus.Core.Constants.Roles.CanRunSimulations));
     options.AddPolicy("AdminOnly", policy => policy.RequireRole("Admin"));
     
@@ -187,6 +181,8 @@ builder.Services.AddScoped<Consensus.Web.Services.LabProgressStore>();
 builder.Services.AddSingleton<Consensus.Web.Services.GlossaryCatalog>();
 
 // Register repositories
+builder.Services.AddScoped<ISimulationMetricsService, SimulationMetricsService>();
+builder.Services.AddScoped<ISimulationResultsExportService, SimulationResultsExportService>();
 builder.Services.AddScoped<Consensus.Core.Repositories.ISimulationRunRepository, Consensus.Data.Repositories.SimulationRunRepository>();
 builder.Services.AddScoped<Consensus.Core.Repositories.INodeRepository, Consensus.Data.Repositories.NodeRepository>();
 builder.Services.AddScoped<Consensus.Core.Repositories.IBlockRepository, Consensus.Data.Repositories.BlockRepository>();
@@ -300,30 +296,8 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
-// Configure the HTTP request pipeline.
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    // The default HSTS value is 30 days. You may want to change this for production scenarios, see https://aka.ms/aspnetcore-hsts.
-    app.UseHsts();
-    
-    // Use antiforgery only in production
-    app.UseAntiforgery();
-}
-else
-{
-    app.UseDeveloperExceptionPage();
-    
-    // Skip antiforgery validation in development/container environment
-    app.Use(async (context, next) =>
-    {
-        if (context.Request.Path.StartsWithSegments("/Account"))
-        {
-            context.Items["__IgnoreAntiforgeryToken"] = true;
-        }
-        await next();
-    });
-}
+app.UseExceptionHandler("/Error", createScopeForErrors: true);
+if (!app.Environment.IsDevelopment()) app.UseHsts();
 
 // Configure consensus simulator middleware pipeline
 app.UseConsensusSimulatorMiddleware(app.Environment.IsDevelopment());
@@ -386,13 +360,13 @@ app.MapGet("/compare/traces/{key}/{protocol}", (string key, string protocol, lon
         compare.PageJson(key, protocol, from ?? 1, count ?? 200) is { } json
             ? Results.Content(json, "application/json")
             : Results.NotFound())
-    .AllowAnonymous();
+    .RequireAuthorization("CanRunSimulations");
 
 app.MapGet("/playground/traces/{key}", (string key, long? from, int? count, Consensus.Web.Services.BenchTraceService bench) =>
         bench.PageJson(key, from ?? 1, count ?? 200) is { } json
             ? Results.Content(json, "application/json")
             : Results.NotFound())
-    .AllowAnonymous();
+    .RequireAuthorization("CanRunSimulations");
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()

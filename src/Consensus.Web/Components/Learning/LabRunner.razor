@@ -6,6 +6,8 @@
 @using Consensus.Web.Services
 @inject ISimulationService SimService
 @inject LabProgressStore Progress
+@inject AuthenticationStateProvider AuthState
+@inject IAuthorizationService Authorization
 @inject ILogger<LabRunner> Logger
 @implements IAsyncDisposable
 
@@ -56,10 +58,15 @@
                 <div><dt>Seed</dt><dd>@Lab.Run.Seed</dd></div>
                 <div><dt>Length</dt><dd>@Lab.Steps.Count steps · about @Lab.Minutes min</dd></div>
             </dl>
+            <AuthorizeView Policy="CanRunSimulations">
+            <Authorized>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" Size="Size.Large" FullWidth="true"
                        StartIcon="@Icons.Material.Rounded.PlayArrow" Disabled="@(!ready || starting)" OnClick="StartAsync">
                 @(!ready ? "Connecting…" : starting ? "Starting…" : "Start the lab")
             </MudButton>
+            </Authorized>
+            <NotAuthorized><p>Administrator approval is required to start this lab.</p></NotAuthorized>
+            </AuthorizeView>
             @if (Lab.Learn != null)
             {
                 <MudButton Href="@Lab.Learn" Variant="Variant.Text" Color="Color.Primary" FullWidth="true">Read the tutorial first</MudButton>
@@ -308,6 +315,7 @@ else
     private async Task StartAsync()
     {
         if (!ready || starting || disposed) return;
+        if (!(await Authorization.AuthorizeAsync((await AuthState.GetAuthenticationStateAsync()).User, "CanRunSimulations")).Succeeded) return;
         starting = true;
         error = null;
         try

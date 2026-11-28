@@ -5,7 +5,6 @@
 @using Microsoft.AspNetCore.Authorization
 @using Microsoft.AspNetCore.Mvc
 @attribute [AllowAnonymous]
-@attribute [IgnoreAntiforgeryToken]
 @attribute [ExcludeFromInteractiveRouting]
 @inject UserManager<ApplicationUser> UserManager
 @inject SignInManager<ApplicationUser> SignInManager
@@ -35,6 +34,7 @@
             <MudDivider Class="my-4" />
 
             <MudText Typo="Typo.h6" Align="Align.Center" Class="mb-4">Create account</MudText>
+            <p>You can browse results without signing in. After you register, ask an administrator to approve your account to run simulations.</p>
 
             @if (!string.IsNullOrEmpty(ErrorMessage))
             {
@@ -103,7 +103,7 @@
 
             <MudText Typo="Typo.body2" Align="Align.Center">
                 Already have an account?
-                <MudLink Href="@($"/Account/Login{(string.IsNullOrEmpty(ReturnUrl) ? "" : $"?returnUrl={ReturnUrl}")}")">
+                <MudLink Href="@($"/Account/Login{(string.IsNullOrEmpty(ReturnUrl) ? "" : $"?returnUrl={Uri.EscapeDataString(LocalReturnUrl)}")}")">
                     Sign in here
                 </MudLink>
             </MudText>
@@ -138,6 +138,8 @@
     [SupplyParameterFromQuery]
     private string? ReturnUrl { get; set; }
 
+    private string LocalReturnUrl => Microsoft.AspNetCore.Http.HttpResults.RedirectHttpResult.IsLocalUrl(ReturnUrl) ? ReturnUrl! : "/";
+
     public async Task RegisterUser()
     {
         // Same fix as Login.razor — the SSR redirect is implemented by
@@ -171,7 +173,7 @@
 
                 // Sign in the user
                 await SignInManager.SignInAsync(user, isPersistent: false);
-                redirectUrl = string.IsNullOrEmpty(ReturnUrl) ? "/" : ReturnUrl;
+                redirectUrl = LocalReturnUrl;
             }
             else
             {

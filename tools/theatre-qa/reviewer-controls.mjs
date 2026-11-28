@@ -1,32 +1,47 @@
 import assert from 'node:assert/strict';
 import { BASE, launch, READY } from './lib.mjs';
 
-// Use a provisioned Viewer account. QA_GATEWAY_* supplies optional tunnel basic auth.
-const { QA_EMAIL, QA_PASSWORD, QA_GATEWAY_USER, QA_GATEWAY_PASSWORD } = process.env;
-assert(QA_EMAIL && QA_PASSWORD, 'Supply QA_EMAIL and QA_PASSWORD for a Viewer account.');
+// Use an approved reviewer. An optional Viewer login exercises the same run
+// with a registered account whose simulation access has not been approved.
+const { QA_EMAIL, QA_PASSWORD, QA_VIEWER_EMAIL, QA_VIEWER_PASSWORD } = process.env;
+assert(QA_EMAIL && QA_PASSWORD, 'Supply QA_EMAIL and QA_PASSWORD for an approved reviewer.');
 const browser = await launch();
-const context = await browser.newContext({
-  httpCredentials: QA_GATEWAY_USER ? {
-    origin: new URL(BASE).origin, username: QA_GATEWAY_USER, password: QA_GATEWAY_PASSWORD
-  } : undefined
-});
-const page = await context.newPage();
+const page = await browser.newPage();
 let runId;
 async function request(method, path, body) {
-  return await page.evaluate(async ({ method, path, body }) => {
-    const response = await fetch(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    return { status: response.status, redirected: response.redirected, text: await response.text() };
-  }, { method, path, body });
+  const response = await page.request.fetch(BASE + path, { method, data: body });
+  return { status: response.status(), text: await response.text() };
 }
 async function action(name, body) {
   const result = await request('POST', '/api/simulations/' + runId + '/' + name, body);
   assert.equal(result.status, 202, name);
   console.log('Accepted:', name);
 }
+
+async function checkReadOnly(reader, deniedStatus) {
+  const list = await reader.goto(BASE + '/simulations');
+  assert.equal(list.status(), 200);
+  await reader.getByText('Read-only access.', { exact: false }).first().waitFor();
+  assert(await reader.getByRole('button', { name: 'New Simulation', exact: true }).first().isDisabled());
+  for (const path of ['/api/simulations?start=false', ...['start', 'pause', 'resume', 'stop', 'step', 'faults', 'policies', 'playback']
+    .map(op => '/api/simulations/' + runId + '/' + op)]) {
+    const response = await reader.request.post(BASE + path, { data: {}, maxRedirects: 0 });
+    assert.equal(response.status(), deniedStatus, path);
+  }
+  await reader.goto(BASE + '/labs/partition-pbft');
+  await reader.getByText('Administrator approval is required to start this lab.').waitFor();
+  assert.equal(await reader.getByRole('button', { name: 'Start the lab' }).count(), 0);
+  for (const path of ['/compare', '/playground']) {
+    await reader.goto(BASE + path);
+    await reader.getByText('Custom experiments require an approved account.', { exact: false }).waitFor();
+  }
+  await reader.goto(BASE + '/Account/Approvals');
+  assert.equal(await reader.getByRole('button', { name: 'Approve simulation access' }).count(), 0);
+  assert.equal((await reader.request.get(BASE + '/api/simulations/' + runId + '/theatre?rounds=1')).status(), 200);
+}
+
 try {
   await page.goto(BASE + '/Account/Login');
-  const anonymous = await request('POST', '/api/simulations?start=false', {});
-  assert(anonymous.status === 401 || anonymous.status === 403 || anonymous.redirected, 'Application login required');
   await page.fill('[name="Input.Email"]', QA_EMAIL);
   await page.fill('[name="Input.Password"]', QA_PASSWORD);
   await page.locator('button[type=submit]').click();
@@ -38,7 +53,7 @@ try {
     await createButton.click();
     await dialog.waitFor({ timeout: 1500 }).catch(() => {});
   }
-  assert(await dialog.isVisible(), 'Viewer can open the creation form after hydration');
+  assert(await dialog.isVisible(), 'Approved reviewer can open the creation form after hydration');
   const created = await request('POST', '/api/simulations?start=false', {
     name: 'Reviewer access check ' + Date.now(), algorithm: 'PBFT', nodeCount: 7, randomSeed: 29,
     maxRounds: 120, blockTimeMs: 5000, networkLatencyMs: 50, transactionsPerBlock: 10, networkTopology: 'FullMesh'
@@ -47,6 +62,18 @@ try {
   runId = JSON.parse(created.text).id;
   await action('pause');
   await action('start');
+  const reader = await browser.newPage();
+  await checkReadOnly(reader, 401);
+  console.log('Signed-out visitor could read the live snapshot. All eight controls and creation returned 401.');
+  if (QA_VIEWER_EMAIL && QA_VIEWER_PASSWORD) {
+    await reader.goto(BASE + '/Account/Login');
+    await reader.fill('[name="Input.Email"]', QA_VIEWER_EMAIL);
+    await reader.fill('[name="Input.Password"]', QA_VIEWER_PASSWORD);
+    await reader.locator('button[type=submit]').click();
+    await reader.waitForURL(url => url.pathname === '/');
+    await checkReadOnly(reader, 403);
+    console.log('Unapproved Viewer could read the live snapshot. All eight controls and creation returned 403.');
+  }
   await action('faults', { type: 'Crash', nodes: [2] });
   await action('policies', { key: 'maxViewChanges', value: 3 });
   await action('playback', { batch: true });
@@ -75,8 +102,13 @@ try {
   const replay = await request('GET', '/api/simulations/' + runId + '/trace');
   assert.equal(replay.status, 200);
   assert(replay.text.includes('"rounds"'), 'Saved trace contains rounds');
+  const guestReplay = await browser.newPage();
+  await guestReplay.goto(BASE + '/replay/' + runId);
+  await guestReplay.waitForFunction(READY);
+  assert.equal((await guestReplay.request.get(BASE + '/api/simulations/' + runId + '/trace')).status(), 200);
+  console.log('Signed-out visitor replayed the recorded round.', runId);
   runId = undefined;
-  console.log('PASS anonymous control denied; Viewer opened creation, created, paused, started, injected a fault, changed policy and playback, stepped, resumed, exported, stopped and read persisted replay.');
+  console.log('PASS access verified; approved reviewer opened creation, created, paused, started, injected a fault, changed policy and playback, stepped, resumed, exported, stopped and read persisted replay.');
 } finally {
   if (runId) await request('POST', '/api/simulations/' + runId + '/stop').catch(() => {});
   await browser.close();

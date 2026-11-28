@@ -1,6 +1,5 @@
 @page "/replay/{SimulationId:guid}"
 @page "/watch/{SimulationId:guid}"
-@attribute [Authorize(Roles = "Admin,Operator,Viewer")]
 @inject Consensus.Core.Interfaces.ISimulationService SimService
 @inject Consensus.Web.Services.IConsensusApiClient ApiClient
 @inject NavigationManager Navigation

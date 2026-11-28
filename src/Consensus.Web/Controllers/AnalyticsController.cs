@@ -10,7 +10,7 @@ namespace Consensus.Web.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/analytics")]
-[Authorize(Roles = "Admin,Operator,Viewer")]
+[AllowAnonymous]
 public class AnalyticsController : ControllerBase
 {
     [HttpGet("summary")]

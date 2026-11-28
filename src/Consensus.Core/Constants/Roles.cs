@@ -6,9 +6,10 @@ namespace Consensus.Core.Constants;
 public static class Roles
 {
     /// <summary>
-    /// Reviewer role - can operate shared simulations
+    /// Default role for accounts with read access
     /// </summary>
     public const string Viewer = "Viewer";
+    public const string Reviewer = "Reviewer";
     
     /// <summary>
     /// Operator role - can run simulations and manage configurations
@@ -23,12 +24,12 @@ public static class Roles
     /// <summary>
     /// All available roles
     /// </summary>
-    public static readonly string[] All = { Viewer, Operator, Admin };
+    public static readonly string[] All = { Viewer, Reviewer, Operator, Admin };
 
     /// <summary>
     /// Roles that can run simulations
     /// </summary>
-    public static readonly string[] CanRunSimulations = { Viewer, Operator, Admin };
+    public static readonly string[] CanRunSimulations = { Reviewer, Operator, Admin };
 
     /// <summary>
     /// Roles that can manage users
@@ -38,7 +39,7 @@ public static class Roles
     /// <summary>
     /// Roles that have read access
     /// </summary>
-    public static readonly string[] CanRead = { Viewer, Operator, Admin };
+    public static readonly string[] CanRead = { Viewer, Reviewer, Operator, Admin };
 }
 
 /// <summary>
@@ -84,16 +85,17 @@ public static class Permissions
         ViewAnalytics,
         ViewBlocks,
         SearchBlocks,
-        ViewPlayground,
+        ViewPlayground
+    };
+
+    public static readonly string[] OperatorPermissions = ViewerPermissions.Concat(new[] {
         CreateSimulations,
         UpdateSimulations,
         StartSimulations,
         StopSimulations,
         ExportAnalytics,
         UpdatePlayground
-    };
-
-    public static readonly string[] OperatorPermissions = ViewerPermissions;
+    }).ToArray();
 
     /// <summary>
     /// Default permissions for Admin role (includes all permissions)
@@ -116,7 +118,7 @@ public static class Permissions
         return role switch
         {
             Roles.Viewer => ViewerPermissions,
-            Roles.Operator => OperatorPermissions,
+            Roles.Reviewer or Roles.Operator => OperatorPermissions,
             Roles.Admin => AdminPermissions,
             _ => Array.Empty<string>()
         };

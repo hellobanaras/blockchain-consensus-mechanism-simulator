@@ -13,7 +13,6 @@ namespace Consensus.Api.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Produces("application/json")]
-[Authorize]
 public class SimulationController : ControllerBase
 {
     private readonly ISimulationService _simulationService;
@@ -259,6 +258,7 @@ public class SimulationController : ControllerBase
     /// </summary>
     /// <param name="simulationId">ID of the simulation</param>
     /// <returns>Simulation details</returns>
+    [AllowAnonymous]
     [HttpGet("{simulationId:guid}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
@@ -322,6 +322,7 @@ public class SimulationController : ControllerBase
     /// <param name="status">Optional status filter</param>
     /// <param name="algorithm">Optional algorithm filter</param>
     /// <returns>List of simulations</returns>
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<object>), StatusCodes.Status200OK)]
     public async Task<IActionResult> GetSimulations(
@@ -427,6 +428,7 @@ public class SimulationController : ControllerBase
     /// </summary>
     /// <param name="simulationId">ID of the simulation</param>
     /// <returns>Current simulation metrics</returns>
+    [AllowAnonymous]
     [HttpGet("{simulationId:guid}/metrics")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]

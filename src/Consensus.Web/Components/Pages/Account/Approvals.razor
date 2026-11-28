@@ -1,0 +1,64 @@
+@page "/Account/Approvals"
+@attribute [Authorize(Policy = "AdminOnly")]
+@attribute [ExcludeFromInteractiveRouting]
+@using Consensus.Core.Constants
+@inject UserManager<ApplicationUser> Users
+@inject ILogger<Approvals> Logger
+
+<PageTitle>Simulation approvals · Consensus Lab</PageTitle>
+
+<h1>Simulation approvals</h1>
+<p>Approve a registered account to start, stop and steer shared runs. Confirm the applicant's email address with them before granting access.</p>
+<EditForm Model="Input" FormName="approveReviewer" method="post" OnValidSubmit="Approve" data-enhance="false">
+    <DataAnnotationsValidator />
+    <label for="reviewer-email">Registered email address</label>
+    <InputText id="reviewer-email" type="email" @bind-Value="Input.Email" class="form-control mb-2" />
+    <ValidationMessage For="() => Input.Email" />
+    <button type="submit" class="btn btn-primary">Approve simulation access</button>
+</EditForm>
+@if (message != null)
+{
+    <p class="mt-3" role="status">@message</p>
+}
+
+@code {
+    [SupplyParameterFromForm(FormName = "approveReviewer")]
+    private ApprovalInput Input { get; set; } = new();
+
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    private string? message;
+
+    private async Task Approve()
+    {
+        if (!HttpContext.User.IsInRole(Roles.Admin)) return;
+        var applicant = await Users.FindByEmailAsync(Input.Email.Trim());
+        if (applicant == null)
+        {
+            message = "No account is registered with this email address.";
+            return;
+        }
+
+        var currentRoles = await Users.GetRolesAsync(applicant);
+        if (currentRoles.Any(role => Roles.CanRunSimulations.Contains(role)))
+        {
+            message = "This account already has simulation access.";
+            return;
+        }
+
+        var granted = await Users.AddToRoleAsync(applicant, Roles.Reviewer);
+        if (granted.Succeeded)
+        {
+            Logger.LogInformation("Administrator {AdminId} approved simulation access for {ReviewerId}", Users.GetUserId(HttpContext.User), applicant.Id);
+            message = "Access approved. Ask the reviewer to sign out and sign in again.";
+        }
+        else
+        {
+            message = "Approval could not be saved. Check the account and try again.";
+        }
+    }
+
+    private sealed class ApprovalInput
+    {
+        [Required, EmailAddress] public string Email { get; set; } = "";
+    }
+}

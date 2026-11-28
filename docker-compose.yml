@@ -34,6 +34,8 @@ services:
       context: .
       dockerfile: Dockerfile.api
     container_name: consensus-api
+    volumes:
+      - web-data-protection:/root/.aspnet/DataProtection-Keys:ro
     depends_on:
       postgres:
         condition: service_healthy

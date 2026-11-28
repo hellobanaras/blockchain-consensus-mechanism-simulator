@@ -150,6 +150,7 @@ public class SimulationsController : ControllerBase
     /// </summary>
     /// <param name="id">Simulation ID</param>
     /// <returns>Simulation details</returns>
+    [AllowAnonymous]
     [HttpGet("{id}")]
     [ProducesResponseType(typeof(SimulationRun), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -183,6 +184,7 @@ public class SimulationsController : ControllerBase
     /// <param name="page">Page number (1-based)</param>
     /// <param name="pageSize">Number of items per page</param>
     /// <returns>List of simulations</returns>
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType(typeof(IEnumerable<SimulationRun>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]
@@ -235,6 +237,7 @@ public class SimulationsController : ControllerBase
     /// </summary>
     /// <param name="id">Simulation ID</param>
     /// <returns>Operation result</returns>
+    [Authorize(Roles = "Admin")]
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -274,6 +277,7 @@ public class SimulationsController : ControllerBase
     /// </summary>
     /// <param name="id">Simulation ID</param>
     /// <returns>Simulation metrics</returns>
+    [AllowAnonymous]
     [HttpGet("{id}/metrics")]
     [ProducesResponseType(typeof(SimulationMetrics), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -306,6 +310,7 @@ public class SimulationsController : ControllerBase
     /// <param name="page">Page number (1-based)</param>
     /// <param name="pageSize">Number of blocks per page</param>
     /// <returns>List of blocks</returns>
+    [AllowAnonymous]
     [HttpGet("{id}/blocks")]
     [ProducesResponseType(typeof(IEnumerable<Block>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -357,6 +362,7 @@ public class SimulationsController : ControllerBase
     /// <param name="page">Page number (1-based)</param>
     /// <param name="pageSize">Number of rounds per page</param>
     /// <returns>List of consensus rounds</returns>
+    [AllowAnonymous]
     [HttpGet("{id}/rounds")]
     [ProducesResponseType(typeof(IEnumerable<ConsensusRound>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -405,6 +411,7 @@ public class SimulationsController : ControllerBase
     /// Gets available consensus algorithms
     /// </summary>
     /// <returns>List of available consensus algorithms</returns>
+    [AllowAnonymous]
     [HttpGet("algorithms")]
     [ProducesResponseType(typeof(IEnumerable<object>), StatusCodes.Status200OK)]
     public async Task<ActionResult<IEnumerable<object>>> GetAvailableAlgorithms()

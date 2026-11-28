@@ -13,7 +13,6 @@ namespace Consensus.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/simulations/{id:guid}/trace")]
-[Authorize(Roles = "Admin,Operator,Viewer")]
 public class TracesController : ControllerBase
 {
     private const int MaxPage = 500;
@@ -21,6 +20,7 @@ public class TracesController : ControllerBase
 
     public TracesController(ConsensusDbContext db) => _db = db;
 
+    [AllowAnonymous]
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]

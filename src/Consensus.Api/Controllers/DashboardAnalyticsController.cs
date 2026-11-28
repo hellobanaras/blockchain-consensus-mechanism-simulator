@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Consensus.Core.Services;
 using Consensus.Core.Models;
@@ -28,6 +29,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Analytics summary with metrics and distributions</returns>
+    [AllowAnonymous]
     [HttpGet("summary/{simulationId:guid}")]
     [ProducesResponseType(typeof(AnalyticsSummary), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -67,6 +69,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Chart data for block winner distribution</returns>
+    [AllowAnonymous]
     [HttpGet("charts/winner-distribution/{simulationId:guid}")]
     [ProducesResponseType(typeof(Dictionary<string, NodeWinnerStats>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -95,6 +98,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Chart data for performance metrics over time</returns>
+    [AllowAnonymous]
     [HttpGet("charts/performance/{simulationId:guid}")]
     [ProducesResponseType(typeof(Dictionary<ConsensusAlgorithm, AlgorithmPerformanceMetrics>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -123,6 +127,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Histogram data for PoET wait times</returns>
+    [AllowAnonymous]
     [HttpGet("charts/wait-time-histogram/{simulationId:guid}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -159,6 +164,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="simulationId">Simulation identifier</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Chart data for stake trends over time</returns>
+    [AllowAnonymous]
     [HttpGet("charts/stake-trends/{simulationId:guid}")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -200,6 +206,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <param name="interval">Time interval (second, minute, hour, day)</param>
     /// <param name="cancellationToken">Cancellation token</param>
     /// <returns>Time series data points for temporal analysis</returns>
+    [AllowAnonymous]
     [HttpGet("time-series/{simulationId:guid}")]
     [ProducesResponseType(typeof(List<TimeSeriesDataPoint>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
@@ -251,6 +258,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <summary>
     /// Get protocol-specific metrics for detailed analysis - PLACEHOLDER
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("protocol-metrics/{simulationId:guid}/{protocol}")]
     public async Task<IActionResult> GetProtocolSpecificMetrics(
         [FromRoute] Guid simulationId,
@@ -279,6 +287,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <summary>
     /// Get network topology and performance metrics - PLACEHOLDER
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("network-metrics/{simulationId:guid}")]
     public async Task<IActionResult> GetNetworkMetrics(
         [FromRoute] Guid simulationId,
@@ -306,6 +315,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// <summary>
     /// Download exported analytics file - PLACEHOLDER
     /// </summary>
+    [AllowAnonymous]
     [HttpGet("export/download/{fileName}")]
     public async Task<IActionResult> DownloadExportedFile(
         [FromRoute] string fileName,
@@ -320,6 +330,7 @@ public class DashboardAnalyticsController : ControllerBase
     /// Get analytics metadata including available metrics and chart types
     /// </summary>
     /// <returns>Metadata about available analytics features</returns>
+    [AllowAnonymous]
     [HttpGet("metadata")]
     [ProducesResponseType(typeof(object), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status500InternalServerError)]

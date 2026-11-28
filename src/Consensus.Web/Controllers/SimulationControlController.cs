@@ -46,7 +46,7 @@ public class SimulationControlController : ControllerBase
     }
 
     [HttpGet("theatre")]
-    [Authorize(Policy = "ViewerOrHigher")]
+    [AllowAnonymous]
     public IActionResult GetTheatre(Guid id, [FromQuery] int rounds = 30)
     {
         var snapshot = _simulations.GetTheatreSnapshot(id, Math.Clamp(rounds, 1, 60));
@@ -57,7 +57,7 @@ public class SimulationControlController : ControllerBase
 
     /// <summary>Recorded round traces for replay, read through the Api host.</summary>
     [HttpGet("trace")]
-    [Authorize(Policy = "ViewerOrHigher")]
+    [AllowAnonymous]
     public async Task<IActionResult> GetTrace(Guid id, [FromServices] Consensus.Web.Services.IConsensusApiClient api,
         [FromQuery] long from = 1, [FromQuery] int count = 200, CancellationToken ct = default)
     {

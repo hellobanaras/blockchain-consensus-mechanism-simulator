@@ -40,7 +40,7 @@
     /// <summary>Defers a replay's autoplay until the theatre scrolls into view.</summary>
     [Parameter] public bool PlayWhenVisible { get; set; }
 
-    /// <summary>Lets the viewer drive a live run regardless of role, e.g. a learner's own lab run.</summary>
+    /// <summary>Set false to suppress live controls even for an approved account.</summary>
     [Parameter] public bool? Control { get; set; }
 
     [Parameter] public EventCallback<int?> FocusChanged { get; set; }
